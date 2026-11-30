@@ -83,7 +83,14 @@ String kycDecisionLabel(String decision) =>
 
 /// Subtitle for the Profile "Verification" tile. "Not open yet" only once a
 /// status has loaded and verification is not launched.
-String kycVerificationSubtitle(KycStatus? status, {String? error}) {
+/// Shown on the Verification screen when the backend rejected the sign-in.
+const kycSignedOutMessage =
+    "We couldn't confirm your sign-in, so your verification status can't "
+    'load. Your password may have changed. Sign in again to continue.';
+
+String kycVerificationSubtitle(KycStatus? status,
+    {String? error, bool signedOut = false}) {
+  if (status == null && signedOut) return 'Sign in again to check';
   if (status == null) {
     return error == null ? 'Checking…' : 'Could not load. Tap to try again.';
   }

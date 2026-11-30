@@ -6,6 +6,7 @@ import 'package:mvvm_sip_demo/features/kyc/data/kyc_service.dart';
 import 'package:mvvm_sip_demo/features/kyc/presentation/kyc_form_view.dart';
 import 'package:mvvm_sip_demo/features/kyc/presentation/kyc_notifications_view.dart';
 import 'package:mvvm_sip_demo/features/kyc/presentation/kyc_status_controller.dart';
+import 'package:mvvm_sip_demo/features/kyc/presentation/kyc_labels.dart';
 import 'package:mvvm_sip_demo/features/kyc/presentation/kyc_status_view.dart';
 import 'package:provider/provider.dart';
 
@@ -52,6 +53,25 @@ void main() {
       await tester.pump();
     }
   }
+
+  testWidgets('rejected sign-in shows a message and "Sign in again", not a spinner',
+      (tester) async {
+    var signIns = 0;
+    controller.status = null;
+    controller.signedOut = true;
+    tester.view.physicalSize = const Size(375, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(ChangeNotifierProvider<KycStatusController>.value(
+      value: controller,
+      child: MaterialApp(home: KycStatusView(onSignIn: () => signIns++)),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(find.text(kycSignedOutMessage), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, 'Sign in again'));
+    expect(signIns, 1);
+  });
 
   for (final entry in _labels.entries) {
     testWidgets('${entry.key} renders "${entry.value}"', (tester) async {

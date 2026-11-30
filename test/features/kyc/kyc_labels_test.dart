@@ -9,6 +9,11 @@ void main() {
       expect(kycVerificationSubtitle(null), 'Checking…');
     });
 
+    test('asks to sign in again when the backend rejected the session', () {
+      expect(kycVerificationSubtitle(null, signedOut: true),
+          'Sign in again to check');
+    });
+
     test('offers a retry when the first load failed', () {
       expect(kycVerificationSubtitle(null, error: 'You are offline.'),
           'Could not load. Tap to try again.');

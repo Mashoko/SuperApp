@@ -25,6 +25,11 @@ class KycStatusController extends ChangeNotifier with WidgetsBindingObserver {
   bool loading = false;
   String? error;
 
+  /// The backend rejected this device's sign-in (401), for example because the
+  /// saved password no longer works. Nothing will load until the user signs
+  /// in again, so screens should say so instead of waiting.
+  bool signedOut = false;
+
   bool _restrictedFlag = false;
   Future<void>? _inFlight;
   Timer? _timer;
@@ -62,12 +67,15 @@ class KycStatusController extends ChangeNotifier with WidgetsBindingObserver {
       if (gen != _generation) return;
       status = fresh;
       error = null;
+      signedOut = false;
       if (!fresh.isRestricted) _restrictedFlag = false;
     } on KycApiException catch (e) {
       if (gen != _generation) return;
       if (e.statusCode == 401) {
         loading = false;
         clear();
+        signedOut = true;
+        _notify();
         return;
       }
       error = e.message;
@@ -124,6 +132,7 @@ class KycStatusController extends ChangeNotifier with WidgetsBindingObserver {
     status = null;
     error = null;
     loading = false;
+    signedOut = false;
     _restrictedFlag = false;
     _notify();
   }
