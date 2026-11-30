@@ -131,6 +131,8 @@ describe('resolveUser on user-scoped routes', () => {
   });
 
   test("orders GET only returns caller's orders", async () => {
+    const widget = await Product.create({ name: 'Widget', price: 5 });
+    await Cart.create({ userId: 'A', items: [{ productId: widget._id, quantity: 1 }] });
     const created = await request(app)
       .post('/api/orders')
       .set('Authorization', await bearer('A'))
