@@ -12,7 +12,6 @@ import '../../../registration/domain/entities/sip_user.dart';
 import '../../../registration/domain/usecases/register_user.dart';
 
 import '../../../../users_client.dart';
-import '../../../../core/utils/crypto_utils.dart';
 
 /// ViewModel handling Username/Password login + SIP auto‑registration + account summary.
 class LoginViewModel extends ChangeNotifier {
@@ -69,11 +68,6 @@ class LoginViewModel extends ChangeNotifier {
     debugPrint('--- Login Flow: Origin URL: $originUrl ---');
 
     // Compute MD5 Hash for SIP Password
-    debugPrint('--- Login Flow: Computing MD5 Hash... ---');
-    final sipPasswordHash =
-        CryptoUtils.md5Hash('$trimmedUsername:$domain:$trimmedPassword');
-    debugPrint('--- Login Flow: MD5 Hash Computed: $sipPasswordHash ---');
-
     // Build SipUser using dynamic SIP configuration.
     final user = SipUser(
       port: AppConstants.port,
