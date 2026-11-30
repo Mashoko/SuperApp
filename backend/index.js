@@ -909,7 +909,9 @@ app.post('/api/payments/africom/superapp-pay', resolveUser({ field: 'user_id' })
 
     // ── Africom integration placeholder ──────────────────────────────────────
     // When you have your Africom credentials, replace this section with a real
-    // HTTP call to their API (e.g. using node-fetch or axios).
+    // HTTP call to their API (e.g. using node-fetch or axios). The credentials
+    // come only from AFRICOM_INTEGRATION_ID / AFRICOM_INTEGRATION_KEY on the
+    // server; the app no longer sends any.
     //
     // Example:
     //   const africomRes = await fetch('https://api.africom.co.zw/pay', {

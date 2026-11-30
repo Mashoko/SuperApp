@@ -17,17 +17,12 @@ class PaymentResult {
 
 /// Africom - SuperApp Pay integration wrapper.
 ///
-/// NOTE: The actual payment API endpoint is a placeholder and should be
-/// aligned with the real backend implementation. The Integration ID / Key
-/// and metadata are wired in here so the rest of the app can remain stable
-/// when the backend is ready.
+/// The app only talks to our own backend. Payment provider credentials
+/// (integration id and key) live on the server as environment variables and
+/// must never be compiled into the app, where anyone can extract them.
 class AfricomPaymentService {
-  // Provided integration metadata
   static const String _company = 'Africom';
   static const String _paymentLinkName = 'SuperApp Pay';
-  static const String _integrationId = '23497';
-  static const String _integrationKey =
-      '797f55bd-1c31-4929-9a41-29f937dc974c';
 
   // Replace this with the real SuperApp Pay backend endpoint when available.
   // It is structured as an Africom SuperApp Pay route for clarity.
@@ -59,8 +54,6 @@ class AfricomPaymentService {
         Uri.parse(_paymentEndpoint),
         headers: <String, String>{
           'Content-Type': 'application/json',
-          'X-Integration-Id': _integrationId,
-          'X-Integration-Key': _integrationKey,
         },
         body: jsonEncode(<String, dynamic>{
           'amount': amount,
