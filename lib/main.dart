@@ -10,6 +10,7 @@ import 'core/managers/sip_call_manager.dart';
 import 'core/routes.dart';
 import 'core/services/balance_refresh_coordinator.dart';
 import 'core/theme.dart';
+import 'core/utils/font_licenses.dart';
 import 'features/call/presentation/views/call_view.dart';
 import 'features/call/presentation/viewmodels/call_viewmodel.dart';
 import 'features/calling/presentation/views/calling_view.dart';
@@ -37,6 +38,7 @@ final kycGateNavigatorObserver = KycGateNavigatorObserver();
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  registerBundledFontLicenses();
   
   Logger.level = Level.all;
   if (kDebugMode && WebRTC.platformIsDesktop) {

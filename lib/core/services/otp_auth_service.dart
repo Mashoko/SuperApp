@@ -154,6 +154,17 @@ class OtpAuthService {
     }
   }
 
+  /// Display name saved at registration, or null.
+  Future<String?> getStoredDisplayName() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final name = prefs.getString(AppConstants.keyDisplayName)?.trim();
+      return (name == null || name.isEmpty) ? null : name;
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// Remove stored SIP credentials (logout).
   Future<void> clearStoredCredentials() async {
     final prefs = await SharedPreferences.getInstance();
@@ -239,6 +250,9 @@ class OtpAuthService {
         'username': balanceResp.username.isNotEmpty ? balanceResp.username : username,
         'alias': alias,
         'balance': balanceResp.balance,
+        // false when only the alias lookup worked: 'balance' is then the
+        // proto default 0, not a real balance.
+        'balanceOk': _didSucceed(balanceResp),
         'domain': balanceResp.domain,
         'status': balanceResp.status,
       };

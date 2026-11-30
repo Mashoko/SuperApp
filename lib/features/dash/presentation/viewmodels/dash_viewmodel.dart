@@ -70,7 +70,7 @@ class DashViewModel extends ChangeNotifier {
     }
     if (_containsAny(q, const ['data balance', 'my data', 'data bundle', 'data'])) {
       return const _DashReply(
-        'Tap the "Data" chip on your wallet card, or ask me anytime — just say "check my data".',
+        'Data balance isn\'t available in the app yet. Your wallet card on Home shows your balance and voice minutes.',
       );
     }
     if (_containsAny(q, const ['top up', 'topup', 'top-up', 'recharge'])) {
@@ -80,7 +80,7 @@ class DashViewModel extends ChangeNotifier {
     }
     if (_containsAny(q, const ['bundle', 'price', 'prices', 'plan'])) {
       return const _DashReply(
-        'Bundle prices are on the Data tab — tap "Data — add a bundle" on your wallet card to see current options.',
+        'Data bundles can\'t be bought in the app yet, so there are no bundle prices to show here. Your wallet card shows your balance and minutes, and "Top Up" opens Afri Com self-service.',
       );
     }
 

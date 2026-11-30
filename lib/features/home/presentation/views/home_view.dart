@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show ScrollDirection;
-import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:mvvm_sip_demo/core/di/inject.dart';
@@ -22,12 +21,14 @@ import 'package:mvvm_sip_demo/features/home/presentation/widgets/scale_tap_wrapp
 import 'package:mvvm_sip_demo/features/home/presentation/widgets/services_grid_section.dart';
 import 'package:mvvm_sip_demo/shared/widgets/maintenance_screen.dart';
 import 'package:mvvm_sip_demo/features/home/presentation/widgets/home_top_bar.dart';
-import 'package:mvvm_sip_demo/features/home/presentation/widgets/master_balance_card.dart';
+import 'package:mvvm_sip_demo/features/home/presentation/widgets/sim_wallet/sim_wallet_card.dart';
+import 'package:mvvm_sip_demo/features/home/presentation/widgets/sim_wallet/sim_wallet_data.dart';
+import 'package:mvvm_sip_demo/features/kyc/data/kyc_service.dart';
+import 'package:mvvm_sip_demo/features/kyc/presentation/kyc_notifications_view.dart';
 import 'package:mvvm_sip_demo/features/home/presentation/widgets/promotions_carousel.dart';
 import 'package:mvvm_sip_demo/features/profile/presentation/views/profile_view.dart';
 import 'package:mvvm_sip_demo/features/shopping/presentation/viewmodels/shopping_viewmodel.dart';
 import 'package:mvvm_sip_demo/features/shopping/presentation/views/shopping_view.dart';
-import 'package:mvvm_sip_demo/shared/widgets/shimmer_widget.dart';
 
 class HomeView extends StatefulWidget {
   const HomeView({super.key});
@@ -154,23 +155,27 @@ class _HomeViewState extends State<HomeView> {
         body: Stack(
           children: [
             Container(
-              decoration: const BoxDecoration(
+              decoration: BoxDecoration(
                 gradient: LinearGradient(
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
-                  colors: [WunzaColors.glideNeutral, Color(0xFFE8E8ED)],
+                  colors: _currentIndex == 0
+                      ? const [SimColors.page, SimColors.page]
+                      : const [WunzaColors.glideNeutral, Color(0xFFE8E8ED)],
                 ),
               ),
             ),
             Positioned(
-              top: -80,
-              right: -60,
+              top: _currentIndex == 0 ? -96 : -80,
+              right: _currentIndex == 0 ? -76 : -60,
               child: Container(
-                width: 220,
-                height: 220,
+                width: _currentIndex == 0 ? 230 : 220,
+                height: _currentIndex == 0 ? 230 : 220,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: WunzaColors.glidePrimary.withValues(alpha: 0.08),
+                  color: _currentIndex == 0
+                      ? SimColors.pageCircle
+                      : WunzaColors.glidePrimary.withValues(alpha: 0.08),
                 ),
               ),
             ),
@@ -244,7 +249,7 @@ class _HomeViewState extends State<HomeView> {
 
 // ── Home tab ───────────────────────────────────────────────────────────────────
 
-class _GlideHomeTab extends StatelessWidget {
+class _GlideHomeTab extends StatefulWidget {
   const _GlideHomeTab({
     required this.onGoShop,
     required this.onGoCart,
@@ -254,30 +259,47 @@ class _GlideHomeTab extends StatelessWidget {
   final VoidCallback onGoCart;
 
   @override
-  Widget build(BuildContext context) {
-    return Consumer3<ShoppingViewModel, AccountSummaryViewModel,
-        DialpadViewModel>(
-      builder: (context, shoppingVM, accountVM, dialpadVM, _) {
-        final cartCount = (shoppingVM.cart['items'] as List?)?.length ?? 0;
-        final alias = accountVM.alias ?? '…';
-        final mq = MediaQuery.of(context);
-        final h = (mq.size.width * 0.05).clamp(16.0, 22.0).toDouble();
+  State<_GlideHomeTab> createState() => _GlideHomeTabState();
+}
 
-        final pb = accountVM.paymentsBalance;
-        final pbLoading = accountVM.paymentsLoading;
-        final voiceMins = accountVM.formattedMinutes;
-        final walletKey = '${pb ?? voiceMins}_$alias';
-        final walletPrimary = pbLoading
-            ? '…'
-            : pb != null
-                ? '\$${NumberFormat('#,##0.00', 'en_US').format(pb)}'
-                : voiceMins;
-        final walletChipText = (accountVM.loading && accountVM.alias == null) ||
-                pbLoading
-            ? 'Wallet · …'
-            : pb != null
-                ? 'Wallet · \$${NumberFormat('#,##0.00', 'en_US').format(pb)}'
-                : 'Balance · $voiceMins';
+class _GlideHomeTabState extends State<_GlideHomeTab> {
+  int _unreadNotifications = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadUnread();
+  }
+
+  /// Unread count for the bell badge, from the notifications endpoint. A
+  /// failure (offline, signed out) leaves the badge as it was.
+  Future<void> _loadUnread() async {
+    try {
+      final page = await getIt<KycService>().listNotifications();
+      if (mounted) setState(() => _unreadNotifications = page.unread);
+    } catch (_) {}
+  }
+
+  Future<void> _openNotifications() async {
+    await Navigator.of(context).push(
+        MaterialPageRoute<void>(builder: (_) => const KycNotificationsView()));
+    _loadUnread();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Consumer2<ShoppingViewModel, AccountSummaryViewModel>(
+      builder: (context, shoppingVM, accountVM, _) {
+        final cartCount = (shoppingVM.cart['items'] as List?)?.length ?? 0;
+        final wallet = SimWalletData.fromAccount(
+          loading: accountVM.loading || accountVM.paymentsLoading,
+          error: accountVM.error,
+          displayName: accountVM.displayName,
+          alias: accountVM.alias,
+          username: accountVM.username,
+          voiceBalanceNano: accountVM.voiceBalanceNano,
+          moneyBalance: accountVM.paymentsBalance,
+        );
 
         return SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(0, 6, 0, 140),
@@ -285,40 +307,44 @@ class _GlideHomeTab extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               HomeTopBar(
-                userName: accountVM.loading && accountVM.alias == null
-                    ? '…'
-                    : alias,
-                walletChipLabel: accountVM.loading && accountVM.alias == null
-                    ? 'Loading…'
-                    : walletChipText,
-                notificationCount: cartCount,
-                onNotificationsTap: onGoCart,
+                greeting: wallet.greeting,
+                walletChipLabel: wallet.pillText,
+                notificationCount: _unreadNotifications,
+                onNotificationsTap: _openNotifications,
                 onAvatarTap: () => Navigator.pushNamed(context, Routes.profile),
               ),
               Padding(
-                padding: EdgeInsets.symmetric(horizontal: h),
+                padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const KycBanner(margin: EdgeInsets.only(bottom: 16)),
-                    if (accountVM.loading && accountVM.alias == null)
-                      const ShimmerWidget.rectangular(
-                          height: 180, width: double.infinity)
-                    else
-                      GestureDetector(
-                        onLongPress: () => accountVM.loadCurrentUser(),
-                        child: MasterBalanceCard(
-                          walletBalanceKey: walletKey,
-                          walletBalanceText: walletPrimary,
-                          voiceChipLabel: _voiceChipLabel(accountVM.balance),
-                          dataChipLabel: 'Data — add a bundle',
-                          onTopUp: () => _launchTopUp(context),
-                          onManageAccount: () =>
-                              Navigator.pushNamed(context, Routes.profile),
-                        ),
+                    const SizedBox(height: 6),
+                    GestureDetector(
+                      // Long-press refresh, kept from the previous card.
+                      onLongPress: accountVM.loadCurrentUser,
+                      child: SimWalletCard(
+                        data: wallet,
+                        onTopUp: () => _launchTopUp(context),
+                        onManageAccount: () =>
+                            Navigator.pushNamed(context, Routes.profile),
+                        onRetry: accountVM.loadCurrentUser,
+                        onAddLine: () =>
+                            Navigator.pushNamed(context, Routes.registration),
                       ),
-                    const SizedBox(height: 28),
-                    _QuickServicesRow(onGoShop: onGoShop),
+                    ),
+                    const SizedBox(height: 14),
+                    _CardActionsRow(
+                      cartCount: cartCount,
+                      onCart: widget.onGoCart,
+                      refreshing: accountVM.loading,
+                      onRefresh: () {
+                        accountVM.loadCurrentUser();
+                        _loadUnread();
+                      },
+                    ),
+                    const SizedBox(height: 24),
+                    _QuickServicesRow(onGoShop: widget.onGoShop),
                     const SizedBox(height: 28),
                     Text('All services',
                         style: Theme.of(context).textTheme.headlineSmall),
@@ -327,7 +353,7 @@ class _GlideHomeTab extends StatelessWidget {
                     const SizedBox(height: 28),
                     GlidePromotionsCarousel(
                         apiBanners: shoppingVM.banners,
-                        onBannerTap: (_) => onGoShop()),
+                        onBannerTap: (_) => widget.onGoShop()),
                     const SizedBox(height: 28),
                     const CallHistoryWidget(),
                   ],
@@ -337,6 +363,63 @@ class _GlideHomeTab extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+}
+
+/// Actions that used to live on the dashboard card's header: the cart
+/// shortcut (it was the bell) and a visible refresh.
+class _CardActionsRow extends StatelessWidget {
+  const _CardActionsRow({
+    required this.cartCount,
+    required this.onCart,
+    required this.refreshing,
+    required this.onRefresh,
+  });
+
+  final int cartCount;
+  final VoidCallback onCart;
+  final bool refreshing;
+  final VoidCallback onRefresh;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = OutlinedButton.styleFrom(
+      foregroundColor: SimColors.brand,
+      side: const BorderSide(color: SimColors.pillBorder),
+      backgroundColor: Colors.white,
+      minimumSize: const Size(0, 44),
+      padding: const EdgeInsets.symmetric(horizontal: 14),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+      textStyle: jakarta(14, 600, SimColors.brand),
+    );
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 420),
+        child: Row(
+          children: [
+            Expanded(
+              child: OutlinedButton.icon(
+                key: const Key('home-cart'),
+                onPressed: onCart,
+                style: style,
+                icon: const Icon(Icons.shopping_cart_outlined, size: 18),
+                label: Text(cartCount > 0 ? 'Cart · $cartCount' : 'Cart'),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: OutlinedButton.icon(
+                key: const Key('home-refresh'),
+                onPressed: refreshing ? null : onRefresh,
+                style: style,
+                icon: const Icon(Icons.refresh_rounded, size: 18),
+                label: Text(refreshing ? 'Refreshing…' : 'Refresh'),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -484,11 +567,6 @@ class _QuickActionTile extends StatelessWidget {
 
 // ── Helpers ────────────────────────────────────────────────────────────────────
 
-String _voiceChipLabel(double? balanceNs) {
-  final raw = _formatVoiceBalance(balanceNs ?? 0);
-  return raw.replaceAll('Voice Bal: ', 'Minutes · ');
-}
-
 Future<void> _launchTopUp(BuildContext context) async {
   const url = 'https://selfservice.ai.co.zw/';
   final uri = Uri.parse(url);
@@ -500,12 +578,3 @@ Future<void> _launchTopUp(BuildContext context) async {
   }
 }
 
-String _formatVoiceBalance(double nanoseconds) {
-  if (nanoseconds <= 0) return 'Voice Bal: 0 m';
-  final duration = Duration(microseconds: (nanoseconds / 1000).round());
-  final hours = duration.inHours;
-  final minutes = duration.inMinutes.remainder(60);
-  final seconds = duration.inSeconds.remainder(60);
-  if (hours > 0) return 'Voice Bal: $hours hrs $minutes m';
-  return 'Voice Bal: $minutes m $seconds s';
-}
