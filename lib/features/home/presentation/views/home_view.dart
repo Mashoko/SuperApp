@@ -374,6 +374,7 @@ class _QuickServicesRow extends StatelessWidget {
               label: 'Utility Bills',
               icon: Icons.receipt_long_outlined,
               color: Color(0xFF0288D1),
+              comingSoon: true,
             ),
           ),
         ),

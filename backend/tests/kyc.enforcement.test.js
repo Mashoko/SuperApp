@@ -112,6 +112,8 @@ const PROTECTED = [
   ['POST', '/api/shipping-addresses', () => ({ fullName: 'T M', address: '12 Samora' })],
   ['DELETE', `/api/shipping-addresses/${fakeId()}`, null],
   ['POST', '/api/payments/africom/superapp-pay', () => ({ amount: 5, currency: 'USD', reference: 'r1' })],
+  ['POST', '/api/payments/shop/checkout', () => ({ method: 'ecocash', phone: '0770000000' })],
+  ['GET', '/api/payments', null],
   ['POST', '/api/posts', () => ({ type: 'text', caption: 'hi', authorName: 'Alice' })],
   ['POST', `/api/posts/${fakeId()}/like`, null],
   ['DELETE', `/api/posts/${fakeId()}`, null],

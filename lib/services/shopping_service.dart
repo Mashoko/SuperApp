@@ -241,54 +241,8 @@ class ShoppingService {
 
   // ── Orders (server-side) ──────────────────────────────────────────────────
 
-  Future<Order?> placeOrder(
-    String userId,
-    String shippingAddress, {
-    String? transactionId,
-    String paymentStatus = 'pending',
-    double discountAmount = 0.0,
-    String? discountCode,
-    required Map<String, dynamic> cartSnapshot,
-  }) async {
-    try {
-      final cartItems = cartSnapshot['items'] as List<dynamic>? ?? [];
-      final total = (cartSnapshot['total'] as num?)?.toDouble() ?? 0.0;
-
-      final itemsPayload = cartItems.map((item) {
-        final productData = item['product'] as Map<String, dynamic>;
-        final quantity = item['quantity'] as int;
-        final itemTotal = (item['total'] as num?)?.toDouble() ?? 0.0;
-        return {
-          'product': productData,
-          'quantity': quantity,
-          'total': itemTotal,
-        };
-      }).toList();
-
-      final response = await _client.post(
-        Uri.parse('$_base/orders'),
-        headers: {'Content-Type': 'application/json'},
-        body: json.encode({
-          'userId': userId,
-          'items': itemsPayload,
-          'shippingAddress': shippingAddress,
-          'transactionId': transactionId,
-          'paymentStatus': paymentStatus,
-          'total': total - discountAmount,
-          'discountCode': discountCode,
-          'discountAmount': discountAmount,
-        }),
-      );
-
-      if (response.statusCode == 201) {
-        final decoded = json.decode(response.body) as Map<String, dynamic>;
-        return Order.fromJson(decoded);
-      }
-      return null;
-    } catch (e) {
-      return null;
-    }
-  }
+  // Orders are created by the backend once Paynow confirms a payment
+  // (see services/payment_service.dart); the app never creates a paid order.
 
   Future<List<Order>> fetchOrders(String userId) async {
     try {

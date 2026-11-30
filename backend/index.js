@@ -46,6 +46,8 @@ const { requireAdmin, signAdminToken } = require('./middleware/auth.middleware')
 const SHOP_ADMIN_ROLES = ['super_admin', 'shop_manager', 'staff'];
 const { resolveUser, getLegacyUsage } = require('./middleware/resolve_user.middleware');
 const { requireKycAccess } = require('./kyc/require_kyc_access.middleware');
+const crypto = require('crypto');
+const { priceCheckout, checkVoucher, CheckoutError } = require('./payments/pricing');
 
 // Ensure uploads directory exists
 const uploadDir = 'uploads';
@@ -144,6 +146,7 @@ app.use('/api/app-auth', require('./routes/app_auth.routes'));
 app.use('/api/kyc', require('./kyc/routes/kyc_user.routes'));
 app.use('/api/notifications', require('./kyc/routes/notifications.routes'));
 app.use('/api/admin/kyc', require('./kyc/routes/kyc_admin.routes'));
+app.use('/api/payments', require('./routes/payments.routes'));
 app.post('/api/auth/register', authLimiter, requireAdmin(['super_admin']), async (req, res) => {
     try {
         const { username, password } = req.body;
@@ -554,39 +557,14 @@ app.post('/api/validate-voucher', async (req, res) => {
             return res.status(400).json({ message: 'Voucher usage limit reached' });
         }
 
-        // Atomic increment — only succeeds if limit still not reached
-        const voucher = await Voucher.findOneAndUpdate(
-            {
-                _id: existing._id,
-                isActive: true,
-                $or: [
-                    { usageLimit: null },
-                    { $expr: { $lt: ['$usedCount', '$usageLimit'] } }
-                ]
-            },
-            { $inc: { usedCount: 1 } },
-            { new: true }
-        );
-
-        if (!voucher) {
-            return res.status(400).json({ message: 'Voucher usage limit reached' });
-        }
-
-        let discountAmount = 0.0;
-        if (voucher.discountType === 'PERCENTAGE') {
-            discountAmount = subtotal * (voucher.value / 100);
-        } else {
-            discountAmount = voucher.value;
-        }
-
-        if (discountAmount > subtotal) {
-            discountAmount = subtotal;
-        }
+        // Validation only checks the voucher. Its use is counted when the order is paid
+        // (payments/payment.service.js), so an abandoned checkout does not use it up.
+        const { discountAmount } = await checkVoucher(existing.code, subtotal);
 
         res.json({
             valid: true,
-            code: voucher.code,
-            discount_amount: parseFloat(discountAmount.toFixed(2)),
+            code: existing.code,
+            discount_amount: discountAmount,
             message: 'Voucher applied successfully'
         });
 
@@ -731,45 +709,37 @@ app.delete('/api/cart/clear', resolveUser({ field: 'userId' }), requireKycAccess
 // --- Order Routes ---
 const Order = require('./models/order.model');
 
-// POST /api/orders  { items, shippingAddress, transactionId, paymentStatus, total, discountCode, discountAmount }
+// POST /api/orders  { shippingAddress, discountCode }
+// Creates an unpaid order priced from the server cart. Client-sent items, totals and
+// payment fields are ignored: only a confirmed Paynow payment creates a paid order
+// (see routes/payments.routes.js). The cart is kept, since nothing has been paid.
 app.post('/api/orders', resolveUser({ field: 'userId' }), requireKycAccess, async (req, res) => {
   try {
     const { userId } = req;
-    const {
-      items,
-      shippingAddress,
-      transactionId,
-      paymentStatus = 'pending',
-      total,
-      discountCode,
-      discountAmount = 0,
-    } = req.body;
+    const { shippingAddress, discountCode } = req.body ?? {};
 
-    if (!items || !Array.isArray(items) || items.length === 0) {
-      return res.status(400).json({ message: 'items are required' });
+    let priced;
+    try {
+      priced = await priceCheckout(userId, typeof discountCode === 'string' && discountCode ? discountCode : null);
+    } catch (err) {
+      if (err instanceof CheckoutError) return res.status(400).json({ message: err.message });
+      throw err;
     }
 
-    const orderId = `order_${Date.now()}_${userId}_${Math.random().toString(36).slice(2, 7)}`;
-
-    const order = new Order({
-      order_id: orderId,
+    const order = await Order.create({
+      order_id: `order_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`,
       user_id: userId,
-      items: items,
-      shipping_address: shippingAddress || '',
-      transaction_id: transactionId || null,
-      payment_status: paymentStatus,
-      total_amount: total || 0,
-      discount_code: discountCode || null,
-      discount_amount: discountAmount,
-      status: 'confirmed',
+      items: priced.items,
+      shipping_address: typeof shippingAddress === 'string' ? shippingAddress.slice(0, 500) : '',
+      transaction_id: null,
+      payment_status: 'pending',
+      total_amount: priced.total,
+      discount_code: priced.discountCode,
+      discount_amount: priced.discountAmount,
+      status: 'pending',
     });
 
-    const savedOrder = await order.save();
-
-    // Clear the user's cart after successful order
-    await Cart.findOneAndUpdate({ userId }, { items: [] });
-
-    res.status(201).json(savedOrder);
+    res.status(201).json(order);
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
@@ -897,42 +867,12 @@ app.delete('/api/shipping-addresses/:id', resolveUser({ field: 'userId' }), requ
   }
 });
 
-// --- Payment Proxy ---
-// POST /api/payments/africom/superapp-pay
-app.post('/api/payments/africom/superapp-pay', resolveUser({ field: 'user_id' }), requireKycAccess, async (req, res) => {
-  try {
-    const user_id = req.userId;
-    const { amount, currency, reference, channel } = req.body;
-    if (!amount || !currency || !reference) {
-      return res.status(400).json({ message: 'amount, currency, and reference are required' });
-    }
-
-    // ── Africom integration placeholder ──────────────────────────────────────
-    // When you have your Africom credentials, replace this section with a real
-    // HTTP call to their API (e.g. using node-fetch or axios).
-    //
-    // Example:
-    //   const africomRes = await fetch('https://api.africom.co.zw/pay', {
-    //     method: 'POST',
-    //     headers: { 'X-Integration-Id': process.env.AFRICOM_INTEGRATION_ID,
-    //                 'X-Integration-Key': process.env.AFRICOM_INTEGRATION_KEY },
-    //     body: JSON.stringify({ amount, currency, reference, user_id, channel }),
-    //   });
-    //   const data = await africomRes.json();
-    //   return res.status(africomRes.status).json(data);
-    //
-    // Until then, return a test success so the Flutter checkout flow completes.
-    // ─────────────────────────────────────────────────────────────────────────
-
-    return res.json({
-      status: 'success',
-      paid: true,
-      transaction_id: `TXN-${Date.now()}`,
-      message: 'Payment processed successfully',
-    });
-  } catch (err) {
-    res.status(500).json({ message: err.message });
-  }
+// --- Payments ---
+// Shop payments go through Paynow: routes/payments.routes.js (mounted at /api/payments).
+// The old placeholder answered "paid" without taking money; older app versions still call
+// it, so it now tells them to update instead of letting them create a free order.
+app.post('/api/payments/africom/superapp-pay', resolveUser({ field: 'user_id' }), requireKycAccess, (req, res) => {
+  res.status(410).json({ message: 'Please update the Africom app to pay for your order.' });
 });
 
 // ── Posts ──────────────────────────────────────────────────────────────────
@@ -1096,6 +1036,9 @@ if (require.main === module) {
   const { kycKeyAvailable } = require('./kyc/crypto');
   if (process.env.KYC_JOB_ENABLED !== 'false' && kycKeyAvailable()) {
     require('./kyc/job').startKycJob();
+  }
+  if (process.env.PAYMENT_JOB_ENABLED !== 'false' && require('./payments/paynow.client').isConfigured()) {
+    require('./payments/payment.service').startPaymentJob();
   }
 }
 

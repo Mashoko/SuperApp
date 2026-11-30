@@ -6,11 +6,16 @@ class MaintenanceScreen extends StatelessWidget {
     required this.label,
     required this.icon,
     required this.color,
+    this.comingSoon = false,
   });
 
   final String label;
   final IconData icon;
   final Color color;
+
+  /// Shows "Coming soon" instead of "Under Maintenance", for features that
+  /// are not launched yet rather than temporarily down.
+  final bool comingSoon;
 
   @override
   Widget build(BuildContext context) {
@@ -36,12 +41,14 @@ class MaintenanceScreen extends StatelessWidget {
                   color: color.withValues(alpha: 0.1),
                   shape: BoxShape.circle,
                 ),
-                child: Icon(Icons.engineering_outlined,
-                    size: 52, color: color),
+                child: Icon(
+                    comingSoon ? icon : Icons.engineering_outlined,
+                    size: 52,
+                    color: color),
               ),
               const SizedBox(height: 28),
               Text(
-                'Under Maintenance',
+                comingSoon ? 'Coming soon' : 'Under Maintenance',
                 style: Theme.of(context)
                     .textTheme
                     .headlineMedium
@@ -50,8 +57,10 @@ class MaintenanceScreen extends StatelessWidget {
               ),
               const SizedBox(height: 12),
               Text(
-                '$label is currently under maintenance. '
-                "We're working hard to bring it to you soon.",
+                comingSoon
+                    ? '$label is coming soon. Nothing is charged here yet.'
+                    :'$label is currently under maintenance. '
+                        "We're working hard to bring it to you soon.",
                 style: Theme.of(context)
                     .textTheme
                     .bodyMedium

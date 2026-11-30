@@ -310,43 +310,6 @@ class ShoppingViewModel extends ChangeNotifier {
 
   // ── Orders ────────────────────────────────────────────────────────────────
 
-  Future<bool> placeOrder(
-    String userId,
-    String shippingAddress, {
-    String? transactionId,
-    String paymentStatus = 'pending',
-  }) async {
-    try {
-      _setLoading(true);
-      _setError(null);
-
-      final order = await _service.placeOrder(
-        userId,
-        shippingAddress,
-        transactionId: transactionId,
-        paymentStatus: paymentStatus,
-        discountAmount: _discountAmount,
-        discountCode: _discountCode,
-        cartSnapshot: Map<String, dynamic>.from(_cart),
-      );
-
-      if (order != null) {
-        clearCart();
-        await _service.clearCart(userId);
-        await loadOrders(userId: userId);
-        return true;
-      } else {
-        _setError('Failed to place order. Please try again.');
-        return false;
-      }
-    } catch (e) {
-      _setError('Failed to place order: $e');
-      return false;
-    } finally {
-      _setLoading(false);
-    }
-  }
-
   Future<void> loadOrders({String? userId}) async {
     try {
       _setLoading(true);

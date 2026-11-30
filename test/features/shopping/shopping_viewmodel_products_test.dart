@@ -80,14 +80,6 @@ class FakeShoppingService implements ShoppingService {
   Future<void> clearCart(String userId) async {}
 
   @override
-  Future<Order?> placeOrder(String userId, String shippingAddress,
-      {String? transactionId,
-      String paymentStatus = 'pending',
-      double discountAmount = 0.0,
-      String? discountCode,
-      required Map<String, dynamic> cartSnapshot}) async => null;
-
-  @override
   Future<List<Order>> fetchOrders(String userId) async => [];
 
   @override

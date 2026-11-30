@@ -170,6 +170,14 @@ class _OrderCard extends StatelessWidget {
             '$itemCount ${itemCount == 1 ? 'Item' : 'Items'} · \$${order.totalAmount.toStringAsFixed(2)}',
             style: Theme.of(context).textTheme.bodyMedium,
           ),
+          const SizedBox(height: 4),
+          Text(
+            order.isPaid ? 'Paid' : 'Not paid',
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: order.isPaid ? WunzaColors.success : WunzaColors.textSecondary,
+                  fontWeight: FontWeight.w600,
+                ),
+          ),
           const SizedBox(height: 8),
           Text(
             'Placed on $date',

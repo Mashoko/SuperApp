@@ -55,7 +55,42 @@ const kycWriteLimiter = rateLimit({
   keyGenerator: (req) => (req.userId ? `user:${req.userId}` : `ip:${ipKeyGenerator(req.ip)}`),
 });
 
+const perUser = (req) => (req.userId ? `user:${req.userId}` : `ip:${ipKeyGenerator(req.ip)}`);
+
+// Starting a payment sends a real prompt to someone's phone, so keep it tight. Per user;
+// must run after resolveUser.
+const paymentStartLimiter = rateLimit({
+  windowMs: WINDOW_MS,
+  max: 10,
+  message,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: perUser,
+});
+
+// Status checks: the app polls every few seconds while a payment is open. Per user.
+const paymentStatusLimiter = rateLimit({
+  windowMs: WINDOW_MS,
+  max: 600,
+  message,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: perUser,
+});
+
+// Paynow result callbacks, per client IP.
+const paynowResultLimiter = rateLimit({
+  windowMs: WINDOW_MS,
+  max: 300,
+  message,
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
 module.exports = {
+  paymentStartLimiter,
+  paymentStatusLimiter,
+  paynowResultLimiter,
   authLimiter,
   appSessionIpLimiter,
   appSessionAccountLimiter,

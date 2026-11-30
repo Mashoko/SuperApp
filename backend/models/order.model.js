@@ -18,6 +18,8 @@ const orderSchema = new mongoose.Schema(
       default: 'confirmed',
     },
     transaction_id: { type: String, default: null },
+    // Reference of the Payment that paid for this order (see models/payment.model.js).
+    payment_reference: { type: String, default: null, index: true },
     payment_status: { type: String, default: 'pending' },
     total_amount: { type: Number, required: true },
     discount_code: { type: String, default: null },
