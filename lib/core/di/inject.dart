@@ -39,6 +39,7 @@ import '../../shared/theme/theme_provider.dart';
 import '../../services/shopping_service.dart';
 import '../../services/posts_service.dart';
 import '../../services/payment_service.dart';
+import '../../features/shopping/presentation/viewmodels/shop_payment_viewmodel.dart';
 import '../../services/utility_bills_service.dart';
 import '../../features/dashboard/presentation/viewmodels/dashboard_viewmodel.dart';
 import '../../features/shopping/presentation/viewmodels/shopping_viewmodel.dart';
@@ -152,12 +153,15 @@ Future<void> configureDependencies() async {
   getIt.registerLazySingleton<ProximitySensorGateway>(
       () => PackageProximitySensorGateway());
   getIt.registerLazySingleton<UtilityBillsService>(() => UtilityBillsService());
-  getIt.registerLazySingleton<AfricomPaymentService>(
-      () => AfricomPaymentService(client: getIt<AuthedHttpClient>()));
+  getIt.registerLazySingleton<ShopPaymentService>(
+      () => ShopPaymentService(client: getIt<AuthedHttpClient>()));
+  getIt.registerLazySingleton<PendingPaymentStore>(() => PendingPaymentStore());
   // ViewModels
   getIt.registerFactory(() => DashboardViewModel(
       getIt<DialpadViewModel>(), getIt(), getIt()));
   getIt.registerFactory(() => ShoppingViewModel(getIt()));
+  getIt.registerFactory(() => ShopPaymentViewModel(
+      getIt<ShopPaymentService>(), getIt<PendingPaymentStore>()));
   getIt.registerFactory(() => PostsViewModel(getIt()));
   getIt.registerFactory(() => UtilityBillsViewModel(getIt()));
   getIt.registerFactory(() => ProfileSummaryViewModel(

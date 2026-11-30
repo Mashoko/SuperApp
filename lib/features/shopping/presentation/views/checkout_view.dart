@@ -6,6 +6,9 @@ import 'package:mvvm_sip_demo/models/shopping/product.dart';
 import 'package:mvvm_sip_demo/features/shopping/presentation/viewmodels/shopping_viewmodel.dart';
 import 'package:mvvm_sip_demo/shared/widgets/payment_method_sheet.dart';
 import 'package:mvvm_sip_demo/core/di/inject.dart';
+import 'package:mvvm_sip_demo/core/services/otp_auth_service.dart';
+import 'package:mvvm_sip_demo/features/shopping/presentation/viewmodels/shop_payment_viewmodel.dart';
+import 'package:mvvm_sip_demo/features/shopping/presentation/views/payment_status_view.dart';
 import 'package:mvvm_sip_demo/services/payment_service.dart';
 
 class CheckoutView extends StatefulWidget {
@@ -17,12 +20,89 @@ class CheckoutView extends StatefulWidget {
 
 class _CheckoutViewState extends State<CheckoutView> {
   bool _isPromoExpanded = false;
+  bool _paying = false;
   final TextEditingController _promoController = TextEditingController();
 
   @override
   void dispose() {
     _promoController.dispose();
     super.dispose();
+  }
+
+  void _snack(String text) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+  }
+
+  /// Opens the status screen for [payments] and, once it closes, refreshes the
+  /// cart and orders from the backend (which removed the paid items itself).
+  Future<void> _followPayment(ShopPaymentViewModel payments, ShoppingViewModel shop) async {
+    final result = await Navigator.of(context).push<ShopPayment?>(
+      MaterialPageRoute(
+        builder: (_) => ChangeNotifierProvider.value(
+          value: payments,
+          child: const PaymentStatusView(),
+        ),
+      ),
+    );
+    payments.dispose();
+    if (!mounted) return;
+    if (result != null && result.isPaid) {
+      shop.removeDiscount();
+      await shop.loadCart(shop.userId);
+      await shop.loadOrders(userId: shop.userId);
+      if (!mounted) return;
+      Navigator.of(context).pushNamedAndRemoveUntil(Routes.orderHistory, (route) => route.isFirst);
+    }
+  }
+
+  Future<void> _pay(ShoppingViewModel shop) async {
+    setState(() => _paying = true);
+    try {
+      final payments = getIt<ShopPaymentViewModel>();
+      // A payment from an earlier session that is still open: show it rather
+      // than starting a second one.
+      if (await payments.resumeSaved()) {
+        if (!mounted) return;
+        await _followPayment(payments, shop);
+        return;
+      }
+      if (payments.payment?.isPaid ?? false) {
+        // It went through while the app was closed.
+        payments.dispose();
+        _snack('Your earlier payment went through. Your order is confirmed.');
+        await shop.loadCart(shop.userId);
+        await shop.loadOrders(userId: shop.userId);
+        return;
+      }
+
+      final creds = await getIt<OtpAuthService>().getStoredCredentials();
+      if (!mounted) return;
+      final choice = await PaymentMethodSheet.show(
+        context,
+        amount: shop.total,
+        initialPhone: creds?['username'],
+      );
+      if (choice == null || !mounted) {
+        payments.dispose();
+        return;
+      }
+
+      final started = await payments.start(
+        method: choice.method,
+        phone: choice.phone,
+        discountCode: shop.discountCode,
+      );
+      if (!mounted) return;
+      if (!started) {
+        _snack(payments.error ?? "We couldn't start the payment. No charge was made.");
+        payments.dispose();
+        return;
+      }
+      await _followPayment(payments, shop);
+    } finally {
+      if (mounted) setState(() => _paying = false);
+    }
   }
 
   @override
@@ -255,135 +335,7 @@ class _CheckoutViewState extends State<CheckoutView> {
                 SizedBox(
                   width: double.infinity,
                   child: ElevatedButton(
-                    onPressed: () => PaymentMethodSheet.show(
-                      context,
-                      onSuccess: (channel) async {
-                        try {
-                          if (!context.mounted) return;
-
-                          // 1️⃣ Initiate payment with Africom SuperApp Pay
-                          final paymentService = getIt<AfricomPaymentService>();
-                          final totalAmount = viewModel.total;
-                          final paymentReference =
-                              'SHOP-${DateTime.now().millisecondsSinceEpoch}';
-
-                          // Optionally you can vary the channel depending on what
-                          // the user selected in the sheet; for now we leave it null.
-                          final paymentResult = await paymentService.pay(
-                            amount: totalAmount,
-                            currency: 'USD',
-                            reference: paymentReference,
-                            userId: viewModel.userId,
-                            channel: channel,
-                          );
-
-                          if (!paymentResult.success) {
-                            if (context.mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text(
-                                    paymentResult.message ??
-                                        'Payment was not successful.',
-                                  ),
-                                ),
-                              );
-                            }
-                            return;
-                          }
-
-                          if (!context.mounted) return;
-
-                          // 2️⃣ On payment success, place order locally
-                          final success = await viewModel.placeOrder(
-                            viewModel.userId,
-                            'Default Address',
-                            transactionId: paymentResult.transactionId,
-                            paymentStatus: 'paid',
-                          );
-
-                          if (!context.mounted) return;
-
-                          if (success) {
-                            // Extra safety: clear cart locally
-                            viewModel.clearCart();
-
-                            // Optional (Better UX) Instead of instant navigation, show a success dialog for 2 sec
-                            showDialog(
-                              context: context,
-                              barrierDismissible: false,
-                              builder: (BuildContext dialogContext) => Dialog(
-                                shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(24)),
-                                child: Padding(
-                                  padding: const EdgeInsets.all(32.0),
-                                  child: Column(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Container(
-                                        padding: const EdgeInsets.all(16),
-                                        decoration: BoxDecoration(
-                                          shape: BoxShape.circle,
-                                          border: Border.all(
-                                              color: Colors.green, width: 4),
-                                        ),
-                                        child: const Icon(Icons.check,
-                                            color: Colors.green, size: 64),
-                                      ),
-                                      const SizedBox(height: 24),
-                                      const Text(
-                                        'Payment\nSuccessful!',
-                                        textAlign: TextAlign.center,
-                                        style: TextStyle(
-                                          fontSize: 24,
-                                          fontWeight: FontWeight.bold,
-                                          color: Colors.black87,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            );
-
-                            await Future.delayed(const Duration(seconds: 2));
-
-                            if (!context.mounted) return;
-
-                            // 3️⃣ Navigate & remove all previous routes
-                            Navigator.of(context).pushNamedAndRemoveUntil(
-                              Routes.shopping,
-                              (route) => false,
-                            );
-
-                            // 4️⃣ Optional success message
-                            Future.delayed(
-                              const Duration(milliseconds: 300),
-                              () {
-                                if (context.mounted) {
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(
-                                      content:
-                                          Text('Order placed successfully 🎉'),
-                                    ),
-                                  );
-                                }
-                              },
-                            );
-                          } else {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                  content: Text('Failed to place order')),
-                            );
-                          }
-                        } catch (e) {
-                          if (context.mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(content: Text('Error: $e')),
-                            );
-                          }
-                        }
-                      },
-                    ),
+                    onPressed: _paying ? null : () => _pay(viewModel),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: WunzaColors.primary, // Orange
                       foregroundColor: Colors.white,
@@ -392,8 +344,8 @@ class _CheckoutViewState extends State<CheckoutView> {
                       ),
                       padding: const EdgeInsets.symmetric(vertical: 16),
                     ),
-                    child: const Text(
-                      'Proceed to Pay',
+                    child: Text(
+                      _paying ? 'Starting payment...' : 'Proceed to Pay',
                       style: TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.bold,

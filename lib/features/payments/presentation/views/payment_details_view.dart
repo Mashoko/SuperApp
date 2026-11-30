@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:mvvm_sip_demo/core/theme.dart';
 import 'package:mvvm_sip_demo/shared/widgets/glass_container.dart';
-import 'package:mvvm_sip_demo/shared/widgets/payment_method_sheet.dart';
 
 class PaymentDetailsView extends StatefulWidget {
   final String providerName;
@@ -32,14 +31,12 @@ class _PaymentDetailsViewState extends State<PaymentDetailsView> {
     super.dispose();
   }
 
+  // Bill payments need a fulfilment provider (Paynow only collects money), so
+  // nothing is charged here yet.
   void _processPayment() {
     if (_formKey.currentState!.validate()) {
-      PaymentMethodSheet.show(
-        context,
-        onSuccess: (channel) async {
-          // Additional success logic if needed, e.g. navigate back twice
-          Navigator.pop(context); // Close payment details view to go back to providers
-        },
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Bill payments are coming soon. No charge was made.')),
       );
     }
   }

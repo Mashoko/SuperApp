@@ -29,7 +29,7 @@ const MESSAGES = {
   sent_mobile: 'Check your phone and enter your PIN to approve the payment.',
   sent_card: 'Finish paying on the Paynow page. This screen updates by itself.',
   created: 'Starting the payment...',
-  paid: 'Payment received. Your order is confirmed.',
+  paid: 'Payment received. You can follow your order in Order History.',
   cancelled: 'You cancelled the payment. No charge was made.',
   failed: 'The payment could not be completed (for example, insufficient funds). No charge was made.',
   init_failed: "We couldn't start the payment. No charge was made. Please try again.",

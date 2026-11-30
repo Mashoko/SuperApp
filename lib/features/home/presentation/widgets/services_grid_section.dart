@@ -26,6 +26,7 @@ class ServicesGridSection extends StatelessWidget {
       color: Color(0xFF0288D1),
       route: Routes.utilityBills,
       underMaintenance: true,
+      comingSoon: true,
     ),
     _ServiceItem(
       icon: Icons.payments_outlined,
@@ -90,6 +91,7 @@ class _ServiceCard extends StatelessWidget {
             label: item.label,
             icon: item.icon,
             color: item.color,
+            comingSoon: item.comingSoon,
           ),
         ),
       );
@@ -173,6 +175,7 @@ class _ServiceItem {
     required this.color,
     required this.route,
     this.underMaintenance = false,
+    this.comingSoon = false,
   });
 
   final IconData icon;
@@ -181,4 +184,7 @@ class _ServiceItem {
   final Color color;
   final String route;
   final bool underMaintenance;
+
+  /// Not launched yet (rather than temporarily down); see [MaintenanceScreen].
+  final bool comingSoon;
 }

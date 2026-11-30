@@ -269,7 +269,7 @@ describe('GET /api/payments/:reference', () => {
     pollMock.mockResolvedValue({ status: 'paid', amount: '5.00', reference, paynowReference: 'PN-77' });
 
     const res = await request(app).get(`/api/payments/${reference}`).set(auth(user.token));
-    expect(res.body.payment).toMatchObject({ status: 'paid', message: 'Payment received. Your order is confirmed.' });
+    expect(res.body.payment).toMatchObject({ status: 'paid', message: 'Payment received. You can follow your order in Order History.' });
     expect(res.body.payment.orderId).toBeTruthy();
 
     const order = await Order.findOne({ order_id: res.body.payment.orderId });

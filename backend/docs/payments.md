@@ -41,6 +41,15 @@ Changed routes:
 - `POST /api/orders` now creates an **unpaid, pending** order priced from the server cart, and leaves the cart alone. Client items, totals and payment fields are ignored.
 - `POST /api/validate-voucher` no longer uses up the voucher. Its use is counted when the order is paid.
 
+## The app (Flutter)
+
+- `lib/services/payment_service.dart`: `ShopPaymentService` calls the routes above, and `PendingPaymentStore` remembers an open payment's reference on the device.
+- `lib/features/shopping/presentation/viewmodels/shop_payment_viewmodel.dart`: starts a payment, checks its status every 4 s while it is open, and resumes it after a restart. If the server can't be reached, it keeps waiting instead of guessing.
+- `lib/shared/widgets/payment_method_sheet.dart`: the choice of EcoCash, OneMoney or card, plus the paying number. The number is pre-filled from the user's SIP number and checked with the same rule as the backend.
+- `lib/features/shopping/presentation/views/payment_status_view.dart`: the waiting screen and the final result. For card payments it opens the Paynow page in an in-app browser tab, so card details are typed only into Paynow's page. It also checks again as soon as the user comes back to the app.
+- Checkout opens any payment that is still in progress instead of starting a second one. After a payment succeeds, it reloads the cart and orders from the server.
+- Utility Bills shows "Coming soon", and the unused bill-pay screen charges nothing.
+
 ## Environment variables
 
 Set these only in the Render environment tab. Never in the app, the repo or chat.

@@ -21,8 +21,13 @@ class Order {
     DateTime? createdAt,
     this.transactionId,
     this.paymentStatus = 'pending',
+    double? totalAmount,
   })  : createdAt = createdAt ?? DateTime.now(),
-        totalAmount = items.fold(0.0, (sum, item) => sum + item.total);
+        // The server's total is what was charged (after any voucher).
+        totalAmount =
+            totalAmount ?? items.fold(0.0, (sum, item) => sum + item.total);
+
+  bool get isPaid => paymentStatus == 'paid';
 
   Map<String, dynamic> toJson() {
     return {
@@ -53,6 +58,7 @@ class Order {
           : null,
       transactionId: json['transaction_id']?.toString(),
       paymentStatus: (json['payment_status'] ?? 'pending').toString(),
+      totalAmount: (json['total_amount'] as num?)?.toDouble(),
     );
   }
 }
