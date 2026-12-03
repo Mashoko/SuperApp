@@ -124,7 +124,8 @@ class _CheckoutViewState extends State<CheckoutView> {
       body: Consumer<ShoppingViewModel>(
         builder: (context, viewModel, child) {
           final List<dynamic> cartItems = viewModel.cart['items'] ?? [];
-          final double subtotal = viewModel.cart['total'] ?? 0.0;
+          final double subtotal =
+              (viewModel.cart['total'] as num?)?.toDouble() ?? 0.0;
           // const double shipping = 0.0; // Mock shipping
           // final double total = subtotal + shipping;
           // Use total from VM to include discount
