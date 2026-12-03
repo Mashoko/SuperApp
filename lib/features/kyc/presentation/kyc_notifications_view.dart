@@ -5,8 +5,8 @@ import 'package:flutter/material.dart';
 import '../../../core/di/inject.dart';
 import '../data/kyc_models.dart';
 import '../data/kyc_service.dart';
-import 'kyc_labels.dart';
 import 'kyc_theme.dart';
+import 'widgets/kyc_notification_card.dart';
 
 const _fallbackMessage = 'Something went wrong. Please try again.';
 
@@ -23,12 +23,16 @@ KycNotification _withReadAt(KycNotification n, DateTime? readAt) =>
       readAt: readAt,
     );
 
-/// Paginated KYC updates. Tapping an unread update marks it read.
+/// Paginated KYC updates, shown as compact cards with a two-line preview.
+/// Tapping a card opens the whole message and marks it read.
 class KycNotificationsView extends StatefulWidget {
-  const KycNotificationsView({super.key, this.service});
+  const KycNotificationsView({super.key, this.service, this.clock});
 
   /// For tests. Defaults to the registered [KycService].
   final KycService? service;
+
+  /// For tests. Defaults to [DateTime.now]; used for "Yesterday" and the like.
+  final DateTime Function()? clock;
 
   @override
   State<KycNotificationsView> createState() => _KycNotificationsViewState();
@@ -151,7 +155,7 @@ class _KycNotificationsViewState extends State<KycNotificationsView> {
     return Theme(
       data: theme,
       child: Scaffold(
-        backgroundColor: theme.colorScheme.surface,
+        backgroundColor: theme.scaffoldBackgroundColor,
         appBar: AppBar(title: const Text('Updates')),
         body: Builder(builder: _body),
       ),
@@ -180,28 +184,48 @@ class _KycNotificationsViewState extends State<KycNotificationsView> {
         if (_items.isEmpty) {
           return ListView(
             physics: const AlwaysScrollableScrollPhysics(),
-            padding: EdgeInsets.fromLTRB(side + 16, 64, side + 16, 32),
+            padding: EdgeInsets.fromLTRB(side + 24, 96, side + 24, 32),
             children: [
-              Icon(Icons.notifications_none,
-                  size: 40, color: scheme.onSurfaceVariant),
-              const SizedBox(height: 16),
-              Text('No updates yet.',
+              Center(
+                child: Container(
+                  width: 72,
+                  height: 72,
+                  decoration: BoxDecoration(
+                    color: scheme.primary.withValues(alpha: 0.08),
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(Icons.notifications_none_rounded,
+                      size: 36, color: scheme.primary),
+                ),
+              ),
+              const SizedBox(height: 20),
+              Text("You're all caught up",
                   textAlign: TextAlign.center,
-                  style: theme.textTheme.bodyLarge?.copyWith(fontSize: 18)),
+                  style: theme.textTheme.titleMedium
+                      ?.copyWith(fontSize: 18, fontWeight: FontWeight.w700)),
+              const SizedBox(height: 6),
+              Text('No new updates at the moment. Pull down to check again.',
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodyLarge
+                      ?.copyWith(fontSize: 16, color: scheme.onSurfaceVariant)),
             ],
           );
         }
+        final now = (widget.clock ?? DateTime.now)();
         return ListView.separated(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: EdgeInsets.fromLTRB(side, 8, side, 32),
+          padding: EdgeInsets.fromLTRB(side + 12, 12, side + 12, 32),
           itemCount: _items.length + (_hasMore ? 1 : 0),
-          separatorBuilder: (_, __) =>
-              Divider(height: 1, thickness: 1, color: scheme.outlineVariant),
+          separatorBuilder: (_, __) => const SizedBox(height: 8),
           itemBuilder: (context, i) {
             if (i < _items.length) {
               final n = _items[i];
-              return _NotificationTile(
-                  notification: n, onTap: () => unawaited(_markRead(n)));
+              return KycNotificationCard(
+                key: ValueKey(n.id),
+                notification: n,
+                now: now,
+                onRead: () => unawaited(_markRead(n)),
+              );
             }
             return _footer(context);
           },
@@ -236,78 +260,6 @@ class _KycNotificationsViewState extends State<KycNotificationsView> {
     return const Padding(
       padding: EdgeInsets.symmetric(vertical: 16),
       child: Center(child: CircularProgressIndicator()),
-    );
-  }
-}
-
-class _NotificationTile extends StatelessWidget {
-  const _NotificationTile({required this.notification, required this.onTap});
-
-  final KycNotification notification;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final unread = !notification.isRead;
-    final created = notification.createdAt;
-    final body = theme.textTheme.bodyLarge?.copyWith(fontSize: 16);
-    return InkWell(
-      onTap: onTap,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 56),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              SizedBox(
-                width: 10,
-                child: unread
-                    ? Padding(
-                        padding: const EdgeInsets.only(top: 7),
-                        child: Semantics(
-                          label: 'Unread',
-                          child: Container(
-                            key: const ValueKey('kyc-unread-dot'),
-                            width: 10,
-                            height: 10,
-                            decoration: BoxDecoration(
-                                color: scheme.primary, shape: BoxShape.circle),
-                          ),
-                        ),
-                      )
-                    : null,
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(notification.title,
-                        style: body?.copyWith(
-                            fontWeight:
-                                unread ? FontWeight.w600 : FontWeight.w500)),
-                    if (notification.body.isNotEmpty) ...[
-                      const SizedBox(height: 4),
-                      Text(notification.body,
-                          style:
-                              body?.copyWith(color: scheme.onSurfaceVariant)),
-                    ],
-                    if (created != null) ...[
-                      const SizedBox(height: 6),
-                      Text(kycLocalDate(created),
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                              fontSize: 14, color: scheme.onSurfaceVariant)),
-                    ],
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
     );
   }
 }

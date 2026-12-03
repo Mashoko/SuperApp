@@ -10,6 +10,20 @@ final _localDate = DateFormat('d MMMM y');
 /// device's local time, like "23 December 2026".
 String kycLocalDate(DateTime d) => _localDate.format(d.toLocal());
 
+/// When an update arrived, the way a chat list shows it: the time today,
+/// "Yesterday", the weekday within the last week, else the date.
+/// [time] formats a local time of day (so the device's 12/24 h setting holds).
+String kycWhenShort(DateTime d, DateTime now, String Function(DateTime) time) {
+  final local = d.toLocal(), today = now.toLocal();
+  final day = DateTime(local.year, local.month, local.day);
+  final todayDay = DateTime(today.year, today.month, today.day);
+  final days = todayDay.difference(day).inDays;
+  if (days <= 0) return time(local);
+  if (days == 1) return 'Yesterday';
+  if (days < 7) return DateFormat('EEEE').format(local);
+  return _localDate.format(local);
+}
+
 const kycDocumentKindLabels = <String, String>{
   'id_front': 'National ID, front',
   'id_back': 'National ID, back',
