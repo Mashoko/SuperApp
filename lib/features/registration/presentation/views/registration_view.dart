@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:sip_ua/sip_ua.dart';
 import '../viewmodels/registration_viewmodel.dart';
+import 'otp_entry_step.dart';
 import '../../../../core/routes.dart';
 import '../../../../core/di/inject.dart';
 import 'package:mvvm_sip_demo/core/theme.dart';
@@ -17,7 +18,6 @@ class RegistrationView extends StatefulWidget {
 class _RegistrationViewState extends State<RegistrationView>
     implements SipUaHelperListener {
   final TextEditingController _phoneController = TextEditingController();
-  final TextEditingController _otpController = TextEditingController();
   
   late RegistrationViewModel _viewModel;
   late SIPUAHelper _sipHelper;
@@ -33,7 +33,6 @@ class _RegistrationViewState extends State<RegistrationView>
   @override
   void dispose() {
     _phoneController.dispose();
-    _otpController.dispose();
     _sipHelper.removeSipUaHelperListener(this);
     super.dispose();
   }
@@ -205,6 +204,17 @@ class _RegistrationViewState extends State<RegistrationView>
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
+          if (viewModel.otpVerified) ...[
+            const Icon(Icons.verified_rounded, color: Colors.green, size: 40),
+            const SizedBox(height: 8),
+            const Text(
+              RegistrationViewModel.msgVerified,
+              key: Key('otp-verified'),
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: 24),
+          ],
           if (viewModel.errorMessage == null)
             const CircularProgressIndicator()
           else
@@ -241,56 +251,8 @@ class _RegistrationViewState extends State<RegistrationView>
     );
   }
 
-  Widget _buildOtpInputStep(RegistrationViewModel viewModel) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const Text(
-          "Enter Verification Code",
-          style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
-        ),
-        const SizedBox(height: 10),
-        const Text(
-          "Enter the code sent to your WhatsApp.",
-          style: TextStyle(fontSize: 16, color: Colors.grey),
-        ),
-        const SizedBox(height: 30),
-        TextField(
-          controller: _otpController,
-          keyboardType: TextInputType.number,
-          decoration: const InputDecoration(
-            labelText: "OTP Code",
-            hintText: "Enter 6-digit code",
-            border: OutlineInputBorder(),
-            prefixIcon: Icon(Icons.lock),
-          ),
-        ),
-        if (viewModel.errorMessage != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 10),
-            child: Text(
-              viewModel.errorMessage!,
-              style: const TextStyle(color: Colors.red),
-            ),
-          ),
-        const Spacer(),
-        ElevatedButton(
-          onPressed: () {
-            final otp = _otpController.text.trim();
-            if (otp.isNotEmpty) {
-              viewModel.verifyOtp(otp);
-            } else {
-              _alert(context, "Please enter the OTP");
-            }
-          },
-          style: ElevatedButton.styleFrom(
-            padding: const EdgeInsets.symmetric(vertical: 15),
-          ),
-          child: const Text("Verify & Register"),
-        ),
-      ],
-    );
-  }
+  Widget _buildOtpInputStep(RegistrationViewModel viewModel) =>
+      OtpEntryStep(viewModel: viewModel);
 
   Widget _buildCompletedStep(RegistrationViewModel viewModel) {
     return Center(

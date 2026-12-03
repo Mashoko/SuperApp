@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../data/kyc_models.dart';
+import '../../login/presentation/sign_out.dart';
 import 'kyc_form_view.dart';
 import 'kyc_labels.dart';
 import 'kyc_notifications_view.dart';
@@ -13,7 +14,11 @@ import 'kyc_theme.dart';
 /// The user's verification status. The status label is the primary element;
 /// "Continue verification" is the only primary action.
 class KycStatusView extends StatefulWidget {
-  const KycStatusView({super.key});
+  const KycStatusView({super.key, this.onSignIn});
+
+  /// Called by "Sign in again" when the backend rejected the sign-in.
+  /// Defaults to clearing the saved credentials and opening the login screen.
+  final VoidCallback? onSignIn;
 
   @override
   State<KycStatusView> createState() => _KycStatusViewState();
@@ -58,6 +63,18 @@ class _KycStatusViewState extends State<KycStatusView> {
   Widget _body(BuildContext context, KycStatusController controller) {
     final status = controller.status;
     if (status == null) {
+      if (controller.signedOut) {
+        return KycMessage(
+          icon: Icons.lock_outline,
+          text: kycSignedOutMessage,
+          action: FilledButton(
+            onPressed: widget.onSignIn ??
+                () => unawaited(signOutToLogin(
+                    Navigator.of(context, rootNavigator: true))),
+            child: const Text('Sign in again'),
+          ),
+        );
+      }
       if (controller.error != null) {
         return KycMessage(
           icon: Icons.cloud_off_outlined,

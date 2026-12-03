@@ -7,9 +7,9 @@ import '../../domain/usecases/register_user.dart';
 import '../../../../core/utils/result.dart';
 import '../../../../core/services/otp_auth_service.dart';
 import '../../../../users_client.dart';
-import '../../../../core/utils/crypto_utils.dart';
 import '../../../../core/utils/constants.dart';
 import '../../../../core/utils/sip_utils.dart';
+import '../otp_code.dart';
 
 enum RegistrationStep {
   phoneInput,
@@ -28,8 +28,23 @@ class RegistrationViewModel extends ChangeNotifier {
     this.registerUserUseCase,
     this.authService,
     this.usersClient,
-    this.sipHelper,
-  );
+    this.sipHelper, {
+    DateTime Function()? clock,
+  }) : _now = clock ?? DateTime.now;
+
+  /// How long before another code can be requested.
+  static const resendCooldown = Duration(seconds: 60);
+
+  static const msgVerifying = 'Verifying your number...';
+  static const msgVerified = 'Phone number verified successfully!';
+  static const msgInvalid = 'That code is incorrect. Please check and try again.';
+  static const msgExpired = 'This verification code has expired. Request a new one.';
+  static const msgNetwork =
+      'Unable to verify your code. Check your connection and try again.';
+  static const msgNoSession =
+      'Your verification session has ended. Request a new code.';
+
+  final DateTime Function() _now;
 
   RegistrationState? _registrationState;
   bool _isLoading = false;
@@ -40,12 +55,40 @@ class RegistrationViewModel extends ChangeNotifier {
   String? _tempPhone;
   Timer? _registrationTimeout;
 
+  bool _verifying = false;
+  bool _otpVerified = false;
+  bool _resending = false;
+  String? _rejectedCode;
+  DateTime? _resendAvailableAt;
+
   RegistrationState? get registrationState => _registrationState;
   bool get isLoading => _isLoading;
   String? get errorMessage => _errorMessage;
   String? get statusMessage => _statusMessage;
   SipUser? get currentUser => _currentUser;
   RegistrationStep get currentStep => _currentStep;
+
+  /// A code is being checked with the server.
+  bool get isVerifying => _verifying;
+
+  /// The server accepted the code (shown while the line is set up).
+  bool get otpVerified => _otpVerified;
+  bool get isResending => _resending;
+
+  /// The code the server last rejected; it is not sent again unchanged.
+  String? get rejectedCode => _rejectedCode;
+
+  /// Where the code was sent, e.g. "+263 77 ••• 4567".
+  String? get maskedPhone =>
+      _tempPhone == null ? null : maskPhone(authService.normalizeNumber(_tempPhone!));
+
+  /// Time left before "Resend code" is allowed (zero when allowed).
+  Duration get resendWait {
+    final at = _resendAvailableAt;
+    if (at == null) return Duration.zero;
+    final left = at.difference(_now());
+    return left.isNegative ? Duration.zero : left;
+  }
 
   @override
   void dispose() {
@@ -67,6 +110,8 @@ class RegistrationViewModel extends ChangeNotifier {
       debugPrint('--- Registration Flow: OTP Sent Successfully ---');
       _tempPhone = phone;
       _currentStep = RegistrationStep.otpInput;
+      _rejectedCode = null;
+      _resendAvailableAt = _now().add(resendCooldown);
     } else {
       debugPrint('--- Registration Flow: Failed to Send OTP ---');
       _errorMessage = 'Failed to send OTP. Please try again.';
@@ -74,31 +119,73 @@ class RegistrationViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  // Step 2: Verify OTP and Register
-  Future<void> verifyOtp(String otp) async {
+  /// Requests a new code once [resendWait] has run out.
+  Future<void> resendOtp() async {
+    final phone = _tempPhone;
+    if (phone == null || _resending || _verifying || resendWait > Duration.zero) {
+      return;
+    }
+    _resending = true;
+    _errorMessage = null;
+    notifyListeners();
+    final success = await authService.sendWhatsappOtp(phone);
+    _resending = false;
+    if (success) {
+      _rejectedCode = null;
+      _resendAvailableAt = _now().add(resendCooldown);
+      _statusMessage = 'A new code is on its way to your WhatsApp.';
+    } else {
+      _errorMessage = 'Could not send a new code. Please try again.';
+    }
+    notifyListeners();
+  }
+
+  /// Checks [code] with the server as soon as it is complete. Called on every
+  /// change of the OTP field; ignores incomplete codes, a check already in
+  /// progress, and a code the server has just rejected.
+  Future<void> submitOtp(String code) async {
+    if (code.length != otpLength || !RegExp(r'^\d+$').hasMatch(code)) return;
+    if (_verifying || code == _rejectedCode) return;
+    if (_currentStep != RegistrationStep.otpInput) return;
     if (_tempPhone == null) {
-      _errorMessage = 'Phone number missing. Please restart.';
+      _errorMessage = msgNoSession;
       notifyListeners();
       return;
     }
 
-    _isLoading = true;
+    _verifying = true;
     _errorMessage = null;
-    _statusMessage = null;
+    _statusMessage = msgVerifying;
     notifyListeners();
 
     debugPrint('--- Registration Flow: Verifying OTP ---');
-    final credentials = await authService.verifyOtp(_tempPhone!, otp);
+    final result = await authService.verifyOtpCode(_tempPhone!, code);
+    final credentials = result.credentials;
 
     if (credentials == null) {
-      debugPrint('--- Registration Flow: OTP Verification Failed ---');
-      _isLoading = false;
-      _errorMessage = 'Invalid OTP. Please try again.';
+      debugPrint('--- Registration Flow: OTP not accepted (${result.failure?.name}) ---');
+      _verifying = false;
+      _statusMessage = null;
+      switch (result.failure) {
+        case OtpFailure.network:
+          _errorMessage = msgNetwork; // same code may be retried
+        case OtpFailure.expired:
+          _rejectedCode = code;
+          _errorMessage = msgExpired;
+        case OtpFailure.noSession:
+          _errorMessage = msgNoSession;
+        case OtpFailure.invalid:
+        case null:
+          _rejectedCode = code;
+          _errorMessage = msgInvalid;
+      }
       notifyListeners();
       return;
     }
-    debugPrint(
-        '--- Registration Flow: OTP Verified. Username: ${credentials['username']} ---');
+    debugPrint('--- Registration Flow: OTP verified ---');
+    _verifying = false;
+    _otpVerified = true;
+    _rejectedCode = null;
 
     final username = credentials['username']!;
     final password = credentials['password']!;
@@ -106,6 +193,7 @@ class RegistrationViewModel extends ChangeNotifier {
     try {
       _currentStep = RegistrationStep.registering;
       _statusMessage = 'Connecting to phone service...';
+      _isLoading = false;
       notifyListeners();
 
       debugPrint('--- Registration Flow: Fetching SIP config... ---');
@@ -116,11 +204,6 @@ class RegistrationViewModel extends ChangeNotifier {
       debugPrint('--- Registration Flow: Domain: $domain ---');
       debugPrint('--- Registration Flow: WebSocket URL: $wsUrl ---');
       debugPrint('--- Registration Flow: Origin URL: $originUrl ---');
-
-      debugPrint('--- Registration Flow: Computing MD5 Hash... ---');
-      final sipPasswordHash =
-          CryptoUtils.md5Hash('$username:$domain:$password');
-      debugPrint('--- Registration Flow: MD5 Hash Computed: $sipPasswordHash ---');
 
       final sipUri = '$username@$domain';
       debugPrint('--- Registration Flow: Constructing SIP User: $sipUri ---');
@@ -272,6 +355,11 @@ class RegistrationViewModel extends ChangeNotifier {
     _errorMessage = null;
     _statusMessage = null;
     _isLoading = false;
+    _verifying = false;
+    _otpVerified = false;
+    _resending = false;
+    _rejectedCode = null;
+    _resendAvailableAt = null;
     notifyListeners();
   }
 }

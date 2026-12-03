@@ -219,7 +219,7 @@ class _ProfileViewState extends State<ProfileView> {
                               icon: Icons.verified_user_outlined,
                               title: 'Verification',
                               subtitle: kycVerificationSubtitle(kyc.status,
-                                  error: kyc.error),
+                                  error: kyc.error, signedOut: kyc.signedOut),
                               isDark: isDark,
                               onTap: () =>
                                   _navigateTo(context, const KycStatusView()),

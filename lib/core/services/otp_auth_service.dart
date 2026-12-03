@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' show Random;
 
 import 'package:random_string/random_string.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -41,8 +42,11 @@ class OtpAuthService {
   }
 
   /// Generate a 16-char password: 8 digits + 8 letters (matches CLI).
+  /// This becomes the SIP account password, so it uses a cryptographically
+  /// secure generator (random_string's default is dart:math Random()).
   static String _generatePassword() {
-    return randomNumeric(8) + randomAlpha(8);
+    final secure = CoreRandomProvider.from(Random.secure());
+    return randomNumeric(8, provider: secure) + randomAlpha(8, provider: secure);
   }
 
   /// Send WhatsApp OTP to the given GSM number and pre-generate a password.
@@ -74,7 +78,12 @@ class OtpAuthService {
   /// Verify OTP by calling createAccount(...) using the pre-generated password.
   /// On success returns { 'username': ..., 'password': ... } (password being
   /// the locally-generated password). Returns null on failure.
-  Future<Map<String, String>?> verifyOtp(String gsm, String otp) async {
+  Future<Map<String, String>?> verifyOtp(String gsm, String otp) async =>
+      (await verifyOtpCode(gsm, otp)).credentials;
+
+  /// Like [verifyOtp], and says why it failed. The code itself is checked by
+  /// the Afri Com user service (CreateAccount); nothing is decided locally.
+  Future<OtpVerifyResult> verifyOtpCode(String gsm, String otp) async {
     try {
       final prefs = await SharedPreferences.getInstance();
 
@@ -85,11 +94,11 @@ class OtpAuthService {
 
       if (tempPassword == null || tempUsername == null || tempGsm == null) {
         // Missing prereq; user must request OTP first
-        return null;
+        return const OtpVerifyResult.failed(OtpFailure.noSession);
       }
 
       final trimmedOtp = otp.trim();
-      if (trimmedOtp.isEmpty) return null;
+      if (trimmedOtp.isEmpty) return const OtpVerifyResult.failed(OtpFailure.invalid);
 
       // Use stored values (single source of truth). The user could re-type a
       // different phone in the UI — ignore that and use the stored GSM/username.
@@ -100,7 +109,7 @@ class OtpAuthService {
       );
 
       if (!_didSucceed(resp)) {
-        return null;
+        return OtpVerifyResult.failed(_classifyOtpFailure(resp));
       }
 
       // Determine final username (server may override)
@@ -131,12 +140,12 @@ class OtpAuthService {
         unawaited(kyc.refresh());
       }
 
-      return {
+      return OtpVerifyResult.verified({
         'username': finalUsername,
         'password': tempPassword,
-      };
+      });
     } catch (_) {
-      return null;
+      return const OtpVerifyResult.failed(OtpFailure.network);
     }
   }
 
@@ -149,6 +158,17 @@ class OtpAuthService {
 
       if (username == null || password == null) return null;
       return {'username': username, 'password': password};
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Display name saved at registration, or null.
+  Future<String?> getStoredDisplayName() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final name = prefs.getString(AppConstants.keyDisplayName)?.trim();
+      return (name == null || name.isEmpty) ? null : name;
     } catch (_) {
       return null;
     }
@@ -239,6 +259,9 @@ class OtpAuthService {
         'username': balanceResp.username.isNotEmpty ? balanceResp.username : username,
         'alias': alias,
         'balance': balanceResp.balance,
+        // false when only the alias lookup worked: 'balance' is then the
+        // proto default 0, not a real balance.
+        'balanceOk': _didSucceed(balanceResp),
         'domain': balanceResp.domain,
         'status': balanceResp.status,
       };
@@ -250,6 +273,21 @@ class OtpAuthService {
   // ---------------------
   // Internal helpers
   // ---------------------
+
+  /// UsersClient turns transport errors into 'Local client error'; anything
+  /// else is the server's answer. Afri Com sends no error codes, so an expired
+  /// code is recognised from its message text.
+  OtpFailure _classifyOtpFailure(users.response resp) {
+    final local = resp.hasError() &&
+        resp.error.localizedDescription == 'Local client error';
+    if (local) return OtpFailure.network;
+    final text = resp.hasError()
+        ? '${resp.error.localizedDescription} ${resp.error.debugDescription}'
+            .toLowerCase()
+        : '';
+    if (text.contains('expir')) return OtpFailure.expired;
+    return OtpFailure.invalid;
+  }
 
   /// Decide whether OTP send call succeeded (tolerates backend inconsistencies).
   bool _isOtpSent(users.response resp) {
@@ -265,4 +303,31 @@ class OtpAuthService {
         resp.hasSuccess() ||
         resp.status == users.Status.ERROR; // accept "ERROR" if backend uses it for updates
   }
+}
+
+
+/// Why an OTP was not accepted.
+enum OtpFailure {
+  /// Wrong code (or any other server rejection).
+  invalid,
+
+  /// The server said the code expired.
+  expired,
+
+  /// The server could not be reached.
+  network,
+
+  /// No OTP was requested on this device (or its data was cleared).
+  noSession,
+}
+
+class OtpVerifyResult {
+  const OtpVerifyResult.verified(Map<String, String> this.credentials)
+      : failure = null;
+  const OtpVerifyResult.failed(OtpFailure this.failure) : credentials = null;
+
+  final Map<String, String>? credentials;
+  final OtpFailure? failure;
+
+  bool get ok => credentials != null;
 }

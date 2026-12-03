@@ -280,7 +280,9 @@ class _ShoppingViewState extends State<ShoppingView> {
               child: Consumer<ShoppingViewModel>(
                 builder: (context, viewModel, child) {
                   final itemCount = viewModel.cart['item_count'] as int? ?? 0;
-                  final totalAmount = viewModel.cart['total'] as double? ?? 0.0;
+                  // JSON gives a whole-number total as an int.
+                  final totalAmount =
+                      (viewModel.cart['total'] as num?)?.toDouble() ?? 0.0;
 
                   return SafeArea(
                     child: CheckoutBar(

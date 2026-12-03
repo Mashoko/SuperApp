@@ -67,7 +67,8 @@ void main() {
     test('data balance chip text returns the data-balance reply', () async {
       final vm = await _buildViewModel();
       await vm.submit('Check data balance');
-      expect(vm.messages[1].text, contains('Data'));
+      expect(vm.messages[1].text, contains('Data balance'));
+      expect(vm.messages[1].text, isNot(contains('"Data" chip')));
     });
 
     test('top up chip text returns the top-up reply', () async {
@@ -79,7 +80,8 @@ void main() {
     test('bundle prices chip text returns the bundle reply', () async {
       final vm = await _buildViewModel();
       await vm.submit('Bundle prices');
-      expect(vm.messages[1].text, contains('Data'));
+      expect(vm.messages[1].text, contains('Data bundles'));
+      expect(vm.messages[1].text, isNot(contains('add a bundle')));
     });
 
     test('talk to a human sets the escalation flag and is consumed once', () async {

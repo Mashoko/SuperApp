@@ -11,7 +11,7 @@ description: A VoIP calling app built with MVVM architecture.
 # In iOS, build-name is used as CFBundleShortVersionString while build-number used as CFBundleVersion.
 # Read more about iOS versioning at
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
-version: 4.11.52+174
+version: 4.11.53+176
 publish_to: none
 
 environment:
@@ -90,6 +90,17 @@ flutter:
     - assets/sounds/
     - assets/icon/
     - assets/images/
+    - assets/fonts/OFL-PlusJakartaSans.txt
+    - assets/fonts/OFL-ShareTechMono.txt
+  # Bundled (not fetched at runtime) so the SIM wallet card renders offline.
+  # Both are SIL Open Font License 1.1; licences in assets/fonts/OFL-*.txt.
+  fonts:
+    - family: PlusJakartaSans
+      fonts:
+        - asset: assets/fonts/PlusJakartaSans-Variable.ttf
+    - family: ShareTechMono
+      fonts:
+        - asset: assets/fonts/ShareTechMono-Regular.ttf
   #  - images/a_dot_ham.jpeg
   # An image asset can refer to one or more resolution-specific "variants", see
   # https://flutter.dev/assets-and-images/#resolution-aware.

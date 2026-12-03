@@ -66,13 +66,31 @@ void main() {
     expect(service.calls, 1);
   });
 
-  test('401 clears state', () async {
+  test('401 clears state and marks the session as signed out', () async {
     await controller.refresh();
     service.failWith = KycApiException(401, 'Unauthorized');
     await controller.refresh();
     expect(controller.status, isNull);
     expect(controller.error, isNull);
     expect(controller.isRestricted, isFalse);
+    expect(controller.signedOut, isTrue);
+  });
+
+  test('a successful refresh after a 401 clears signedOut', () async {
+    service.failWith = KycApiException(401, 'Unauthorized');
+    await controller.refresh();
+    expect(controller.signedOut, isTrue);
+    service.failWith = null;
+    await controller.refresh();
+    expect(controller.signedOut, isFalse);
+    expect(controller.status, isNotNull);
+  });
+
+  test('clear() (sign-out) resets signedOut', () async {
+    service.failWith = KycApiException(401, 'Unauthorized');
+    await controller.refresh();
+    controller.clear();
+    expect(controller.signedOut, isFalse);
   });
 
   test('markRestricted flips before refresh completes and is idempotent',
