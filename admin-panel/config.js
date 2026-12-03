@@ -1,6 +1,6 @@
 const CONFIG = {
     // API_URL: 'http://localhost:5000/api'
-    API_URL: 'https://superapp-diht.onrender.com/api'
+    API_URL: 'https://shop.ai.co.zw/api'
 };
 
 // Auto-detect local development

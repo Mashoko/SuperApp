@@ -1029,9 +1029,12 @@ app.use((err, req, res, next) => {
 });
 
 if (require.main === module) {
-  app.listen(PORT, () => {
-      console.log(`Server is running on port ${PORT}`);
-  });
+  // HOST=127.0.0.1 keeps the port private when a reverse proxy (nginx) sits in
+  // front. Unset, Node listens on every interface, as Render needs.
+  const HOST = process.env.HOST;
+  const onListen = () => console.log(`Server is running on ${HOST || '*'}:${PORT}`);
+  if (HOST) app.listen(PORT, HOST, onListen);
+  else app.listen(PORT, onListen);
   // The KYC reminder job never starts under tests (require.main is not this file there).
   const { kycKeyAvailable } = require('./kyc/crypto');
   if (process.env.KYC_JOB_ENABLED !== 'false' && kycKeyAvailable()) {
