@@ -12,9 +12,12 @@ import '../../../shopping/presentation/views/wishlist_view.dart';
 import '../../../payment_methods/presentation/views/payment_methods_view.dart';
 import '../../../login/presentation/sign_out.dart';
 import '../../../../shared/widgets/maintenance_screen.dart';
-import '../../../kyc/presentation/kyc_labels.dart';
+import '../../../kyc/presentation/kyc_card_content.dart';
+import '../../../kyc/presentation/kyc_form_view.dart';
+import '../../../kyc/presentation/kyc_intro_view.dart';
 import '../../../kyc/presentation/kyc_status_controller.dart';
 import '../../../kyc/presentation/kyc_status_view.dart';
+import '../../../kyc/presentation/widgets/kyc_status_card.dart';
 import '../viewmodels/profile_summary_viewmodel.dart';
 import 'shipping_addresses_view.dart';
 
@@ -60,6 +63,56 @@ class _ProfileViewState extends State<ProfileView> {
 
   void _navigateTo(BuildContext context, Widget view) {
     Navigator.push(context, MaterialPageRoute(builder: (_) => view));
+  }
+
+  Future<void> _refresh(BuildContext context) => Future.wait([
+        context.read<KycStatusController>().refresh(),
+        context.read<ProfileSummaryViewModel>().load(),
+      ]);
+
+  /// Opens the screen the verification card points at, then reloads the
+  /// status so the card shows what the user just did.
+  Future<void> _openKyc(BuildContext context, KycCardTarget target) async {
+    final kyc = context.read<KycStatusController>();
+    if (target == KycCardTarget.retry) {
+      await kyc.refresh();
+      return;
+    }
+    final Widget view = switch (target) {
+      KycCardTarget.start => const KycIntroView(),
+      KycCardTarget.form => const KycFormView(),
+      _ => const KycStatusView(),
+    };
+    await Navigator.push(
+        context, MaterialPageRoute<void>(builder: (_) => view));
+    if (!mounted) return;
+    await kyc.refresh();
+  }
+
+  Widget _buildVerificationSection({required bool isDark}) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(left: 8.0, bottom: 8.0),
+          child: Text(
+            'Verification',
+            style: TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.bold,
+              color: isDark ? Colors.white : Colors.black87,
+            ),
+          ),
+        ),
+        Consumer<KycStatusController>(
+          builder: (context, kyc, _) => KycStatusCard(
+            content: kycCardContent(kyc.status,
+                error: kyc.error, signedOut: kyc.signedOut),
+            onAction: (target) => _openKyc(context, target),
+          ),
+        ),
+      ],
+    );
   }
 
   Future<void> _handleLogout(BuildContext context) =>
@@ -108,226 +161,227 @@ class _ProfileViewState extends State<ProfileView> {
                 ),
               ),
               SafeArea(
-                child: SingleChildScrollView(
-                  physics: const BouncingScrollPhysics(),
-                  padding: const EdgeInsets.symmetric(
-                      horizontal: 20.0, vertical: 20.0),
-                  child: Column(
-                    children: [
-                      // ── Avatar & identity ──────────────────────────────
-                      Center(
-                        child: Column(
-                          children: [
-                            GestureDetector(
-                              onTap: _pickImage,
-                              child: Stack(
-                                alignment: Alignment.bottomRight,
-                                children: [
-                                  CircleAvatar(
-                                    radius: 55,
-                                    backgroundColor: isDark
-                                        ? Colors.white24
-                                        : Colors.grey.shade300,
-                                    backgroundImage: _imageFile != null
-                                        ? FileImage(_imageFile!)
-                                        : null,
-                                    child: _imageFile == null
-                                        ? Icon(Icons.person,
-                                            size: 60,
-                                            color: isDark
-                                                ? Colors.white
-                                                : Colors.grey.shade700)
-                                        : null,
-                                  ),
-                                  Container(
-                                    decoration: const BoxDecoration(
-                                      color: Colors.blueAccent,
-                                      shape: BoxShape.circle,
+                child: RefreshIndicator(
+                  onRefresh: () => _refresh(context),
+                  child: SingleChildScrollView(
+                    physics: const AlwaysScrollableScrollPhysics(
+                        parent: BouncingScrollPhysics()),
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 20.0, vertical: 20.0),
+                    child: Column(
+                      children: [
+                        // ── Avatar & identity ──────────────────────────────
+                        Center(
+                          child: Column(
+                            children: [
+                              GestureDetector(
+                                onTap: _pickImage,
+                                child: Stack(
+                                  alignment: Alignment.bottomRight,
+                                  children: [
+                                    CircleAvatar(
+                                      radius: 55,
+                                      backgroundColor: isDark
+                                          ? Colors.white24
+                                          : Colors.grey.shade300,
+                                      backgroundImage: _imageFile != null
+                                          ? FileImage(_imageFile!)
+                                          : null,
+                                      child: _imageFile == null
+                                          ? Icon(Icons.person,
+                                              size: 60,
+                                              color: isDark
+                                                  ? Colors.white
+                                                  : Colors.grey.shade700)
+                                          : null,
                                     ),
-                                    padding: const EdgeInsets.all(8),
-                                    child: const Icon(Icons.camera_alt,
-                                        color: Colors.white, size: 20),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(height: 12),
-                            if (accountVM.loading)
-                              const SizedBox(
-                                height: 24,
-                                width: 24,
-                                child: CircularProgressIndicator(strokeWidth: 2),
-                              )
-                            else ...[
-                              Text(
-                                displayName,
-                                style: TextStyle(
-                                  fontSize: 22,
-                                  fontWeight: FontWeight.bold,
-                                  color:
-                                      isDark ? Colors.white : Colors.black87,
+                                    Container(
+                                      decoration: const BoxDecoration(
+                                        color: Colors.blueAccent,
+                                        shape: BoxShape.circle,
+                                      ),
+                                      padding: const EdgeInsets.all(8),
+                                      child: const Icon(Icons.camera_alt,
+                                          color: Colors.white, size: 20),
+                                    ),
+                                  ],
                                 ),
                               ),
-                              if (alias.isNotEmpty)
-                                Padding(
-                                  padding: const EdgeInsets.only(top: 4),
-                                  child: Text(
-                                    'Alias: $alias',
-                                    style: TextStyle(
-                                      fontSize: 14,
-                                      color: isDark
-                                          ? Colors.white60
-                                          : Colors.black54,
-                                    ),
+                              const SizedBox(height: 12),
+                              if (accountVM.loading)
+                                const SizedBox(
+                                  height: 24,
+                                  width: 24,
+                                  child:
+                                      CircularProgressIndicator(strokeWidth: 2),
+                                )
+                              else ...[
+                                Text(
+                                  displayName,
+                                  style: TextStyle(
+                                    fontSize: 22,
+                                    fontWeight: FontWeight.bold,
+                                    color:
+                                        isDark ? Colors.white : Colors.black87,
                                   ),
                                 ),
+                                if (alias.isNotEmpty)
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 4),
+                                    child: Text(
+                                      'Alias: $alias',
+                                      style: TextStyle(
+                                        fontSize: 14,
+                                        color: isDark
+                                            ? Colors.white60
+                                            : Colors.black54,
+                                      ),
+                                    ),
+                                  ),
+                              ],
                             ],
+                          ),
+                        ),
+                        const SizedBox(height: 24),
+
+                        // ── SIP / Calling info card ────────────────────────
+                        if (!accountVM.loading &&
+                            (alias.isNotEmpty ||
+                                domain.isNotEmpty ||
+                                balance != null)) ...[
+                          _buildSipInfoCard(
+                            isDark: isDark,
+                            alias: alias,
+                            domain: domain,
+                            balance: balance != null
+                                ? accountVM.formattedMinutes
+                                : null,
+                          ),
+                          const SizedBox(height: 20),
+                        ],
+
+                        // ── Verification ───────────────────────────────────
+                        _buildVerificationSection(isDark: isDark),
+                        const SizedBox(height: 20),
+
+                        // ── Account section ────────────────────────────────
+                        _buildSection(
+                          title: 'Account',
+                          isDark: isDark,
+                          items: [
+                            _buildTile(
+                              icon: Icons.manage_accounts_outlined,
+                              title: 'Account Services',
+                              subtitle: 'Balance, alias & calling details',
+                              isDark: isDark,
+                              onTap: () => _navigateTo(
+                                  context, const AccountSummaryView()),
+                            ),
+                            _buildTile(
+                              icon: Icons.shopping_bag_outlined,
+                              title: 'My Orders',
+                              subtitle: profileVM.orderSubtitle,
+                              isDark: isDark,
+                              showBadge: profileVM.hasActiveOrders,
+                              onTap: () => _navigateTo(
+                                  context, const OrderHistoryView()),
+                            ),
+                            _buildTile(
+                              icon: Icons.favorite_border,
+                              title: 'Wishlist',
+                              subtitle: profileVM.wishlistSubtitle,
+                              isDark: isDark,
+                              showBadge: profileVM.hasWishlistItems,
+                              onTap: () =>
+                                  _navigateTo(context, const WishlistView()),
+                            ),
+                            _buildTile(
+                              icon: Icons.location_on_outlined,
+                              title: 'Shipping Addresses',
+                              subtitle: profileVM.addressSubtitle,
+                              isDark: isDark,
+                              onTap: () => _navigateTo(
+                                  context, const ShippingAddressesView()),
+                            ),
+                            _buildTile(
+                              icon: Icons.payment_outlined,
+                              title: 'Payment Methods',
+                              subtitle: profileVM.paymentSubtitle,
+                              isDark: isDark,
+                              onTap: () => _navigateTo(
+                                  context, const PaymentMethodsView()),
+                            ),
                           ],
                         ),
-                      ),
-                      const SizedBox(height: 24),
 
-                      // ── SIP / Calling info card ────────────────────────
-                      if (!accountVM.loading &&
-                          (alias.isNotEmpty ||
-                              domain.isNotEmpty ||
-                              balance != null)) ...[
-                        _buildSipInfoCard(
+                        const SizedBox(height: 20),
+
+                        // ── Preferences section ────────────────────────────
+                        _buildSection(
+                          title: 'Preferences',
                           isDark: isDark,
-                          alias: alias,
-                          domain: domain,
-                          balance: balance != null ? accountVM.formattedMinutes : null,
+                          items: [
+                            _buildTile(
+                              icon: isDark
+                                  ? Icons.light_mode_outlined
+                                  : Icons.dark_mode_outlined,
+                              title: 'Theme',
+                              subtitle: isDark ? 'Dark Mode' : 'Light Mode',
+                              isDark: isDark,
+                              trailing: Switch(
+                                value: isDark,
+                                onChanged: (_) => themeProvider.toggleTheme(),
+                              ),
+                              onTap: () => themeProvider.toggleTheme(),
+                            ),
+                            _buildTile(
+                              icon: Icons.settings_outlined,
+                              title: 'Settings',
+                              subtitle: 'Notifications, privacy, & security',
+                              isDark: isDark,
+                              onTap: () => _navigateTo(context,
+                                  const _PlaceholderScreen(title: 'Settings')),
+                            ),
+                            _buildTile(
+                              icon: Icons.help_outline,
+                              title: 'Help & Support',
+                              subtitle: 'FAQ and customer service',
+                              isDark: isDark,
+                              underMaintenance: true,
+                              onTap: () => _navigateTo(
+                                context,
+                                const MaintenanceScreen(
+                                  label: 'Help & Support',
+                                  icon: Icons.help_outline,
+                                  color: Colors.blueAccent,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+
+                        const SizedBox(height: 30),
+
+                        // ── Logout ─────────────────────────────────────────
+                        SizedBox(
+                          width: double.infinity,
+                          child: OutlinedButton.icon(
+                            icon: const Icon(Icons.logout,
+                                color: Colors.redAccent),
+                            label: const Text('Log Out',
+                                style: TextStyle(color: Colors.redAccent)),
+                            style: OutlinedButton.styleFrom(
+                              side: const BorderSide(color: Colors.redAccent),
+                              padding: const EdgeInsets.symmetric(vertical: 14),
+                              shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12)),
+                            ),
+                            onPressed: () => _handleLogout(context),
+                          ),
                         ),
                         const SizedBox(height: 20),
                       ],
-
-                      // ── Account section ────────────────────────────────
-                      _buildSection(
-                        title: 'Account',
-                        isDark: isDark,
-                        items: [
-                          _buildTile(
-                            icon: Icons.manage_accounts_outlined,
-                            title: 'Account Services',
-                            subtitle: 'Balance, alias & calling details',
-                            isDark: isDark,
-                            onTap: () => _navigateTo(
-                                context, const AccountSummaryView()),
-                          ),
-                          Consumer<KycStatusController>(
-                            builder: (context, kyc, _) => _buildTile(
-                              icon: Icons.verified_user_outlined,
-                              title: 'Verification',
-                              subtitle: kycVerificationSubtitle(kyc.status,
-                                  error: kyc.error, signedOut: kyc.signedOut),
-                              isDark: isDark,
-                              onTap: () =>
-                                  _navigateTo(context, const KycStatusView()),
-                            ),
-                          ),
-                          _buildTile(
-                            icon: Icons.shopping_bag_outlined,
-                            title: 'My Orders',
-                            subtitle: profileVM.orderSubtitle,
-                            isDark: isDark,
-                            showBadge: profileVM.hasActiveOrders,
-                            onTap: () => _navigateTo(
-                                context, const OrderHistoryView()),
-                          ),
-                          _buildTile(
-                            icon: Icons.favorite_border,
-                            title: 'Wishlist',
-                            subtitle: profileVM.wishlistSubtitle,
-                            isDark: isDark,
-                            showBadge: profileVM.hasWishlistItems,
-                            onTap: () =>
-                                _navigateTo(context, const WishlistView()),
-                          ),
-                          _buildTile(
-                            icon: Icons.location_on_outlined,
-                            title: 'Shipping Addresses',
-                            subtitle: profileVM.addressSubtitle,
-                            isDark: isDark,
-                            onTap: () => _navigateTo(context, const ShippingAddressesView()),
-                          ),
-                          _buildTile(
-                            icon: Icons.payment_outlined,
-                            title: 'Payment Methods',
-                            subtitle: profileVM.paymentSubtitle,
-                            isDark: isDark,
-                            onTap: () =>
-                                _navigateTo(context, const PaymentMethodsView()),
-                          ),
-                        ],
-                      ),
-
-                      const SizedBox(height: 20),
-
-                      // ── Preferences section ────────────────────────────
-                      _buildSection(
-                        title: 'Preferences',
-                        isDark: isDark,
-                        items: [
-                          _buildTile(
-                            icon: isDark
-                                ? Icons.light_mode_outlined
-                                : Icons.dark_mode_outlined,
-                            title: 'Theme',
-                            subtitle: isDark ? 'Dark Mode' : 'Light Mode',
-                            isDark: isDark,
-                            trailing: Switch(
-                              value: isDark,
-                              onChanged: (_) => themeProvider.toggleTheme(),
-                            ),
-                            onTap: () => themeProvider.toggleTheme(),
-                          ),
-                          _buildTile(
-                            icon: Icons.settings_outlined,
-                            title: 'Settings',
-                            subtitle: 'Notifications, privacy, & security',
-                            isDark: isDark,
-                            onTap: () => _navigateTo(context,
-                                const _PlaceholderScreen(title: 'Settings')),
-                          ),
-                          _buildTile(
-                            icon: Icons.help_outline,
-                            title: 'Help & Support',
-                            subtitle: 'FAQ and customer service',
-                            isDark: isDark,
-                            underMaintenance: true,
-                            onTap: () => _navigateTo(
-                              context,
-                              const MaintenanceScreen(
-                                label: 'Help & Support',
-                                icon: Icons.help_outline,
-                                color: Colors.blueAccent,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-
-                      const SizedBox(height: 30),
-
-                      // ── Logout ─────────────────────────────────────────
-                      SizedBox(
-                        width: double.infinity,
-                        child: OutlinedButton.icon(
-                          icon: const Icon(Icons.logout,
-                              color: Colors.redAccent),
-                          label: const Text('Log Out',
-                              style: TextStyle(color: Colors.redAccent)),
-                          style: OutlinedButton.styleFrom(
-                            side: const BorderSide(color: Colors.redAccent),
-                            padding: const EdgeInsets.symmetric(vertical: 14),
-                            shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12)),
-                          ),
-                          onPressed: () => _handleLogout(context),
-                        ),
-                      ),
-                      const SizedBox(height: 20),
-                    ],
+                    ),
                   ),
                 ),
               ),
@@ -385,21 +439,18 @@ class _ProfileViewState extends State<ProfileView> {
     );
   }
 
-  Widget _buildInfoRow(
-      bool isDark, IconData icon, String label, String value) {
+  Widget _buildInfoRow(bool isDark, IconData icon, String label, String value) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: Row(
         children: [
           Icon(icon,
-              size: 18,
-              color: isDark ? Colors.white54 : Colors.blueAccent),
+              size: 18, color: isDark ? Colors.white54 : Colors.blueAccent),
           const SizedBox(width: 10),
           Text(
             '$label: ',
             style: TextStyle(
-                fontSize: 14,
-                color: isDark ? Colors.white54 : Colors.black54),
+                fontSize: 14, color: isDark ? Colors.white54 : Colors.black54),
           ),
           Expanded(
             child: Text(
@@ -439,9 +490,7 @@ class _ProfileViewState extends State<ProfileView> {
         ),
         Container(
           decoration: BoxDecoration(
-            color: isDark
-                ? Colors.white.withValues(alpha: 0.05)
-                : Colors.white,
+            color: isDark ? Colors.white.withValues(alpha: 0.05) : Colors.white,
             borderRadius: BorderRadius.circular(16),
             boxShadow: [
               if (!isDark)
@@ -469,8 +518,7 @@ class _ProfileViewState extends State<ProfileView> {
     bool underMaintenance = false,
   }) {
     return ListTile(
-      contentPadding:
-          const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       leading: Stack(
         clipBehavior: Clip.none,
         children: [
@@ -480,8 +528,8 @@ class _ProfileViewState extends State<ProfileView> {
               color: isDark ? Colors.white10 : Colors.blue.shade50,
               shape: BoxShape.circle,
             ),
-            child: Icon(icon,
-                color: isDark ? Colors.white70 : Colors.blueAccent),
+            child:
+                Icon(icon, color: isDark ? Colors.white70 : Colors.blueAccent),
           ),
           if (showBadge)
             Positioned(
@@ -501,8 +549,7 @@ class _ProfileViewState extends State<ProfileView> {
               right: -6,
               top: -6,
               child: Container(
-                padding: const EdgeInsets.symmetric(
-                    horizontal: 4, vertical: 2),
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
                 decoration: BoxDecoration(
                   color: Colors.orange,
                   borderRadius: BorderRadius.circular(6),
@@ -560,8 +607,7 @@ class _PlaceholderScreen extends StatelessWidget {
             const SizedBox(height: 20),
             Text(
               '$title coming soon!',
-              style: const TextStyle(
-                  fontSize: 18, fontWeight: FontWeight.bold),
+              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 10),
             const Text(

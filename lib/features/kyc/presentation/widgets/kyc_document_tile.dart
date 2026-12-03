@@ -19,6 +19,7 @@ class KycDocumentTile extends StatelessWidget {
     required this.onPick,
     required this.onRetry,
     required this.onRemove,
+    this.hint,
   });
 
   final String label;
@@ -33,6 +34,9 @@ class KycDocumentTile extends StatelessWidget {
   final VoidCallback onPick;
   final VoidCallback onRetry;
   final VoidCallback onRemove;
+
+  /// What a good photo looks like. Shown until the document is uploaded.
+  final String? hint;
 
   @override
   Widget build(BuildContext context) {
@@ -53,7 +57,8 @@ class KycDocumentTile extends StatelessWidget {
       onTap = onRetry;
       lines.add(Text('Upload failed. Tap to retry.',
           style: body?.copyWith(color: scheme.error)));
-      lines.add(Text(up.error!, style: body?.copyWith(color: scheme.onSurfaceVariant)));
+      lines.add(Text(up.error!,
+          style: body?.copyWith(color: scheme.onSurfaceVariant)));
     } else if (failed) {
       onTap = onPick;
       lines.add(Text(up.error!, style: body?.copyWith(color: scheme.error)));
@@ -71,8 +76,16 @@ class KycDocumentTile extends StatelessWidget {
     if (error != null) {
       lines.add(Text(error!, style: body?.copyWith(color: scheme.error)));
     }
+    if (hint != null && doc == null && !uploading) {
+      lines.add(Padding(
+        padding: const EdgeInsets.only(top: 4),
+        child: Text(hint!,
+            style: theme.textTheme.bodyMedium
+                ?.copyWith(fontSize: 14, color: scheme.onSurfaceVariant)),
+      ));
+    }
 
-    final radius = BorderRadius.circular(8);
+    final radius = BorderRadius.circular(12);
     return Material(
       color: scheme.surface,
       shape: RoundedRectangleBorder(
@@ -103,7 +116,8 @@ class KycDocumentTile extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(label,
-                              style: body?.copyWith(fontWeight: FontWeight.w600)),
+                              style:
+                                  body?.copyWith(fontWeight: FontWeight.w600)),
                           const SizedBox(height: 2),
                           ...lines,
                         ],
@@ -162,7 +176,9 @@ class _Thumb extends StatelessWidget {
     Widget child;
     if (uploading) {
       child = const SizedBox(
-          width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2));
+          width: 24,
+          height: 24,
+          child: CircularProgressIndicator(strokeWidth: 2));
     } else if (doc == null) {
       child = icon(Icons.add_a_photo_outlined, color: scheme.primary);
     } else if (localPreview != null) {
@@ -175,7 +191,9 @@ class _Thumb extends StatelessWidget {
         builder: (context, snap) {
           if (snap.connectionState != ConnectionState.done) {
             return const SizedBox(
-                width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2));
+                width: 20,
+                height: 20,
+                child: CircularProgressIndicator(strokeWidth: 2));
           }
           final bytes = snap.data;
           return bytes == null ? icon(Icons.image_outlined) : image(bytes);

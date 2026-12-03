@@ -17,7 +17,19 @@ const kycDocumentKindLabels = <String, String>{
   'proof_of_residence': 'Proof of residence',
 };
 
-String kycDocumentLabel(String kind) => kycDocumentKindLabels[kind] ?? 'Document';
+String kycDocumentLabel(String kind) =>
+    kycDocumentKindLabels[kind] ?? 'Document';
+
+/// What a good photo of each document looks like, shown on its upload tile.
+const kycDocumentHints = <String, String>{
+  'id_front': 'The side with your photo. All four corners in the frame, no '
+      'glare.',
+  'id_back': 'All four corners in the frame, and the text easy to read.',
+  'passport_bio': 'The page with your photo and details. Lay it flat, no '
+      'glare.',
+  'proof_of_residence': 'A recent utility bill or bank statement with your '
+      'name and address.',
+};
 
 /// Labels for field keys used in `outstanding` and in error maps, like
 /// `personal.firstName` or `documents.id_front`.

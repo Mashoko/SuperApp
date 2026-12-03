@@ -7,40 +7,30 @@ const kycMaxContentWidth = 640.0;
 /// back to Material 3's baseline error tone for that brightness.
 Color _readableError(ColorScheme s) {
   final fg = s.error.computeLuminance(), bg = s.surface.computeLuminance();
-  final ratio = (fg > bg ? fg + 0.05 : bg + 0.05) / (fg > bg ? bg + 0.05 : fg + 0.05);
+  final ratio =
+      (fg > bg ? fg + 0.05 : bg + 0.05) / (fg > bg ? bg + 0.05 : fg + 0.05);
   if (ratio >= 4.5) return s.error;
   return s.brightness == Brightness.dark
       ? const Color(0xFFFFB4AB)
       : const Color(0xFFB3261E);
 }
 
-/// Local theme for the KYC screens: one flat accent, hairline borders,
-/// 8 px radius on buttons and 6 px on inputs, 16 px text and 48 px targets.
+/// Local theme for the KYC screens. It keeps the app's own look (filled
+/// inputs, 12 px radius, the app bar and background) and only adds what the
+/// verification flow needs: a readable error colour, 16 px text in fields and
+/// 48 px touch targets.
 ThemeData kycTheme(ThemeData base) {
   final scheme =
       base.colorScheme.copyWith(error: _readableError(base.colorScheme));
-  final inputRadius = BorderRadius.circular(6);
+  final radius = BorderRadius.circular(12);
+  final buttonShape = RoundedRectangleBorder(borderRadius: radius);
   OutlineInputBorder border(Color c, [double w = 1]) => OutlineInputBorder(
-      borderRadius: inputRadius, borderSide: BorderSide(color: c, width: w));
-  final buttonShape =
-      RoundedRectangleBorder(borderRadius: BorderRadius.circular(8));
+      borderRadius: radius, borderSide: BorderSide(color: c, width: w));
   const textStyle = TextStyle(fontSize: 16, fontWeight: FontWeight.w600);
+  final input = base.inputDecorationTheme;
   return base.copyWith(
     colorScheme: scheme,
-    appBarTheme: AppBarTheme(
-      backgroundColor: scheme.surface,
-      foregroundColor: scheme.onSurface,
-      elevation: 0,
-      scrolledUnderElevation: 0,
-      surfaceTintColor: Colors.transparent,
-      shape: Border(bottom: BorderSide(color: scheme.outlineVariant)),
-    ),
-    inputDecorationTheme: InputDecorationTheme(
-      filled: false,
-      border: border(scheme.outlineVariant),
-      enabledBorder: border(scheme.outline),
-      disabledBorder: border(scheme.outlineVariant),
-      focusedBorder: border(scheme.primary, 2),
+    inputDecorationTheme: input.copyWith(
       errorBorder: border(scheme.error),
       focusedErrorBorder: border(scheme.error, 2),
       labelStyle: TextStyle(fontSize: 16, color: scheme.onSurfaceVariant),
@@ -48,7 +38,6 @@ ThemeData kycTheme(ThemeData base) {
       hintStyle: TextStyle(fontSize: 16, color: scheme.onSurfaceVariant),
       helperStyle: TextStyle(fontSize: 14, color: scheme.onSurfaceVariant),
       errorStyle: TextStyle(fontSize: 14, color: scheme.error),
-      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 16),
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
@@ -113,7 +102,7 @@ class KycNotice extends StatelessWidget {
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
           border: Border.all(color: scheme.outlineVariant),
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(12),
         ),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,

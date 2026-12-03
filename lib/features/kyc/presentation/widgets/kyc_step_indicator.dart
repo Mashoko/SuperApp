@@ -1,6 +1,12 @@
 import 'package:flutter/material.dart';
 
-const kycStepLabels = ['Personal', 'Address', 'ID details', 'Documents', 'Review'];
+const kycStepLabels = [
+  'Your details',
+  'Address',
+  'ID details',
+  'ID photos',
+  'Check and send',
+];
 
 /// Five hairline segments with the current step named. Wide layouts label
 /// every segment; narrow ones name only the current step.
@@ -45,8 +51,11 @@ class KycStepIndicator extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                         style: text.bodyLarge?.copyWith(
                           fontSize: 16,
-                          fontWeight: i == step ? FontWeight.w600 : FontWeight.w400,
-                          color: i == step ? scheme.onSurface : scheme.onSurfaceVariant,
+                          fontWeight:
+                              i == step ? FontWeight.w600 : FontWeight.w400,
+                          color: i == step
+                              ? scheme.onSurface
+                              : scheme.onSurfaceVariant,
                         ),
                       ),
                     ],

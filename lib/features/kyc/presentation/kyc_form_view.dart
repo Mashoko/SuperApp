@@ -389,14 +389,22 @@ class _KycFormViewState extends State<KycFormView> {
     }
     return _Fields(children: [
       Text(
-        'Take a clear photo in good light, or choose a PDF. '
-        'Each file must be under 8 MB.',
+        kinds.length == 1
+            ? 'Add 1 photo in the box below.'
+            : 'Add ${kinds.length} photos, one in each box below.',
+        style:
+            text.bodyLarge?.copyWith(fontSize: 16, fontWeight: FontWeight.w600),
+      ),
+      Text(
+        'Use good light and keep the whole document in the frame. '
+        'You can also choose a PDF. Each file must be under 8 MB.',
         style: text.bodyLarge?.copyWith(fontSize: 16),
       ),
       for (final kind in kinds)
         KycDocumentTile(
           key: ValueKey('kyc-doc-$kind'),
           label: kycDocumentLabel(kind),
+          hint: kycDocumentHints[kind],
           document: _vm.documentFor(kind),
           upload: _vm.uploads[kind],
           localPreview: _vm.localPreviews[kind],

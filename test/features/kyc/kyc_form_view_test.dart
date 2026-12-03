@@ -8,7 +8,13 @@ import 'package:mvvm_sip_demo/features/kyc/presentation/kyc_form_viewmodel.dart'
 
 import 'kyc_test_fakes.dart';
 
-const _stepLabels = ['Personal', 'Address', 'ID details', 'Documents', 'Review'];
+const _stepLabels = [
+  'Your details',
+  'Address',
+  'ID details',
+  'ID photos',
+  'Check and send',
+];
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
