@@ -35,7 +35,7 @@ class PostsService {
   PostsService({http.Client? client}) : _client = client ?? http.Client();
 
   final http.Client _client;
-  static const String _base = 'https://superapp-diht.onrender.com/api';
+  static const String _base = 'https://shop.ai.co.zw/api';
 
   Future<FeedPage> fetchFeed({required int page, int limit = 10}) async {
     try {

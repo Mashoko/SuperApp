@@ -33,7 +33,7 @@ typedef KycNotificationPage = ({
 class KycService {
   KycService({required http.Client client, String? baseUrl})
       : _client = client,
-        _base = baseUrl ?? 'https://superapp-diht.onrender.com/api';
+        _base = baseUrl ?? 'https://shop.ai.co.zw/api';
 
   final http.Client _client;
   final String _base;

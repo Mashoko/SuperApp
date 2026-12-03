@@ -59,8 +59,8 @@ Set these only in the Render environment tab. Never in the app, the repo or chat
 | `PAYNOW_INTEGRATION_ID` | none | Paynow integration id. The owner chose FirstStreetWiFi's integration (decision of 2026-11-30). Copy it from the Paynow merchant dashboard, not from the FirstStreetWiFi server. |
 | `PAYNOW_INTEGRATION_KEY` | none | Paynow integration key for the same integration. |
 | `PAYNOW_AUTH_EMAIL` | none | Email of a login on the Paynow merchant account. Paynow requires it for EcoCash and OneMoney; in test mode it must be the merchant login email. |
-| `PAYNOW_RESULT_URL` | none | `https://superapp-diht.onrender.com/api/payments/paynow/result` (or the custom domain). Must be public HTTPS. |
-| `PAYNOW_RETURN_URL` | none | `https://superapp-diht.onrender.com/api/payments/paynow/return`. The backend adds `?ref=<reference>`. |
+| `PAYNOW_RESULT_URL` | none | `https://shop.ai.co.zw/api/payments/paynow/result`. Must be public HTTPS. |
+| `PAYNOW_RETURN_URL` | none | `https://shop.ai.co.zw/api/payments/paynow/return`. The backend adds `?ref=<reference>`. |
 | `PAYNOW_MOCK` | off | Set to exactly `true` to fake Paynow: no prompts, and every payment succeeds on the first check. **Local development only.** |
 | `PAYMENT_EXPIRY_MINUTES` | `15` | How long a payment stays open. |
 | `PAYMENT_JOB_ENABLED` | enabled | Set to exactly `false` to stop this instance running the payment job. |

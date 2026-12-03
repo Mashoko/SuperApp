@@ -19,7 +19,7 @@ class BackendSessionService {
         _now = now ?? DateTime.now;
 
   static const String _sessionUrl =
-      'https://superapp-diht.onrender.com/api/app-auth/session';
+      'https://shop.ai.co.zw/api/app-auth/session';
   static const String _tokenKey = 'backend_app_token';
   static const Duration defaultCooldown = Duration(seconds: 60);
 

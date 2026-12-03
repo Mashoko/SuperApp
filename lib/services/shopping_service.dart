@@ -8,7 +8,7 @@ class ShoppingService {
   ShoppingService({http.Client? client}) : _client = client ?? http.Client();
 
   final http.Client _client;
-  static const String _base = 'https://superapp-diht.onrender.com/api';
+  static const String _base = 'https://shop.ai.co.zw/api';
 
   // ── Product catalog (in-memory cache for browse) ──────────────────────────
   final Map<String, Product> _products = {};

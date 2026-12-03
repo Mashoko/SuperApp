@@ -42,7 +42,7 @@ void main() {
       }));
       expect(await service.refresh(), 'jwt1');
       expect(seen.url.toString(),
-          'https://superapp-diht.onrender.com/api/app-auth/session');
+          'https://shop.ai.co.zw/api/app-auth/session');
       expect(jsonDecode(seen.body), {
         'username': '+263770000000',
         'password': 'pw',

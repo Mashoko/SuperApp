@@ -37,7 +37,7 @@ class ShippingAddressService {
   ShippingAddressService({http.Client? client})
       : _client = client ?? http.Client();
 
-  static const String _base = 'https://superapp-diht.onrender.com/api';
+  static const String _base = 'https://shop.ai.co.zw/api';
 
   final http.Client _client;
 
