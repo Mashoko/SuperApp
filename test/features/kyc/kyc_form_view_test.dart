@@ -61,10 +61,7 @@ void main() {
       (tester) async {
     await pumpForm(tester);
     expect(find.text('Verify your number'), findsOneWidget);
-    expect(
-        find.text(
-            'POTRAZ requires us to confirm who owns each number. It takes about 5 minutes.'),
-        findsOneWidget);
+    expect(find.textContaining('POTRAZ'), findsNothing);
     expect(find.text('263770000000'), findsOneWidget);
     expect(find.widgetWithText(TextField, '263770000000'), findsNothing,
         reason: 'phone is never an editable field');

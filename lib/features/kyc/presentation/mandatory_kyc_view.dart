@@ -76,7 +76,6 @@ class MandatoryKycView extends StatelessWidget {
               ),
               const SizedBox(height: 8),
               Text(
-                'POTRAZ requires us to confirm who owns each number. '
                 'Emergency calls still work.',
                 style: body,
               ),

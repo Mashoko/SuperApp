@@ -196,8 +196,7 @@ void main() {
               'Your account needs verification to keep using calls, shopping, payments and posts.'),
           findsOneWidget);
       expect(
-          find.text(
-              'POTRAZ requires us to confirm who owns each number. Emergency calls still work.'),
+          find.text('Emergency calls still work.'),
           findsOneWidget);
       expect(find.text('First name'), findsOneWidget);
       expect(find.text('National ID, front'), findsOneWidget);

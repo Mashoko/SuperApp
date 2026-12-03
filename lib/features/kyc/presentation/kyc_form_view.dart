@@ -210,14 +210,8 @@ class _KycFormViewState extends State<KycFormView> {
   // --- Steps ----------------------------------------------------------------
 
   Widget _personalStep(BuildContext context) {
-    final text = Theme.of(context).textTheme;
     final now = DateTime.now();
     return _Fields(children: [
-      Text(
-        'POTRAZ requires us to confirm who owns each number. '
-        'It takes about 5 minutes.',
-        style: text.bodyLarge?.copyWith(fontSize: 16),
-      ),
       _ReadOnlyValue(
         label: 'Phone number',
         value: _vm.phone,
