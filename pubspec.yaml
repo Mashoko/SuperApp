@@ -90,6 +90,17 @@ flutter:
     - assets/sounds/
     - assets/icon/
     - assets/images/
+    - assets/fonts/OFL-PlusJakartaSans.txt
+    - assets/fonts/OFL-ShareTechMono.txt
+  # Bundled (not fetched at runtime) so the SIM wallet card renders offline.
+  # Both are SIL Open Font License 1.1; licences in assets/fonts/OFL-*.txt.
+  fonts:
+    - family: PlusJakartaSans
+      fonts:
+        - asset: assets/fonts/PlusJakartaSans-Variable.ttf
+    - family: ShareTechMono
+      fonts:
+        - asset: assets/fonts/ShareTechMono-Regular.ttf
   #  - images/a_dot_ham.jpeg
   # An image asset can refer to one or more resolution-specific "variants", see
   # https://flutter.dev/assets-and-images/#resolution-aware.

@@ -15,6 +15,7 @@ class AccountSummaryViewModel extends ChangeNotifier {
   AccountSummaryViewModel(this._authService, this._paymentsClient);
 
   Map<String, dynamic>? _summary;
+  String? _displayName;
   bool _loading = false;
   String? _error;
 
@@ -33,10 +34,15 @@ class AccountSummaryViewModel extends ChangeNotifier {
 
   String? get alias => _summary?['alias'] as String?;
   String? get username => _summary?['username'] as String?;
+
+  /// Name saved at registration, if any.
+  String? get displayName => _displayName;
   dynamic get status => _summary?['status'];
 
   /// Raw balance from users.proto (nanoseconds — used for voice minutes only).
+  /// Null when the balance call failed (the alias may still have loaded).
   double? get voiceBalanceNano {
+    if (_summary?['balanceOk'] == false) return null;
     final b = _summary?['balance'];
     if (b is double) return b;
     if (b is num) return b.toDouble();
@@ -49,7 +55,8 @@ class AccountSummaryViewModel extends ChangeNotifier {
   /// Voice/airtime balance formatted as "X hrs Y mins" from nanoseconds.
   String get formattedMinutes {
     final b = voiceBalanceNano;
-    if (b == null || b <= 0) return '0 min';
+    if (b == null) return 'Unavailable'; // not loaded: never show a fake 0
+    if (b <= 0) return '0 min';
     final d = Duration(microseconds: (b / 1000).round());
     if (d.inHours >= 1) {
       return '${d.inHours} hr${d.inHours > 1 ? 's' : ''} '
@@ -90,6 +97,8 @@ class AccountSummaryViewModel extends ChangeNotifier {
       return;
     }
 
+    _displayName = await _authService.getStoredDisplayName();
+
     // Fire both gRPC calls in parallel.
     await Future.wait([
       _fetchUserSummary(username, password: password),
@@ -112,8 +121,16 @@ class AccountSummaryViewModel extends ChangeNotifier {
       if (!silent) _error = 'Failed to load account details.';
       return false;
     }
+    final previous = _summary;
+    if (result['balanceOk'] == false &&
+        previous != null &&
+        previous['balanceOk'] != false) {
+      // Balance call failed this time: keep the last known balance.
+      _summary = {...result, 'balance': previous['balance'], 'balanceOk': true};
+      return false;
+    }
     _summary = result;
-    return true;
+    return result['balanceOk'] != false;
   }
 
   /// When [silent] is true, this is a background refresh: `_paymentsLoading`
