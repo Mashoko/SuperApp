@@ -1,23 +1,27 @@
-/* KYC admin page. Everything is scoped under body.kyc-page so other pages keep style.css as is.
-   Flat surfaces, hairline borders, one accent (primary action and focus only). */
+/* KYC admin page. Scoped under body.kyc-page. The shell (background, sidebar, top bar)
+   comes from style.css like every other admin page; this file styles the KYC content in the
+   same glass look. Overlays (review drawer, dialogs, document viewer) stay solid white so
+   documents and decisions are easy to read. */
 
 body.kyc-page {
-    --kyc-bg: #F7F7F8;
+    /* Overlays, form fields and buttons. */
     --kyc-surface: #FFFFFF;
-    --kyc-border: #E4E4E7;
-    /* Form fields are white on white, so their edge is what shows where to type: 3.4:1 on white. */
+    /* In-page panels: the shared glass card from style.css. */
+    --kyc-glass: rgba(255, 255, 255, 0.45);
+    --kyc-glass-border: rgba(255, 255, 255, 0.5);
+    /* Dividers inside panels: a white line would vanish on glass. */
+    --kyc-border: rgba(15, 23, 42, 0.1);
+    /* Form field edge: 3:1 against the panel so it shows where to type. */
     --kyc-control-border: #8A8A93;
-    --kyc-text: #18181B;
-    --kyc-muted: #52525B;
-    --kyc-subtle: #F4F4F5;
+    --kyc-text: #1E293B;
+    --kyc-muted: #475569;
+    --kyc-subtle: rgba(255, 255, 255, 0.6);
     --kyc-accent: #10B981;
     --kyc-accent-hover: #34D399;
     --kyc-on-accent: #052E16;
-    /* Darker step of the accent so the focus ring meets 3:1 on white and on the page background. */
+    /* Darker step of the accent so the focus ring meets 3:1. */
     --kyc-focus: #059669;
 
-    background: var(--kyc-bg);
-    background-image: none;
     color: var(--kyc-text);
     font-size: 16px;
     line-height: 1.5;
@@ -42,124 +46,6 @@ body.kyc-page :focus:not(:focus-visible) {
     clip: rect(0, 0, 0, 0);
     white-space: nowrap;
     border: 0;
-}
-
-/* --- Shell: sidebar and top bar, flattened ---------------------------------- */
-
-.kyc-page .sidebar {
-    left: 0;
-    top: 0;
-    bottom: 0;
-    background: var(--kyc-surface);
-    backdrop-filter: none;
-    -webkit-backdrop-filter: none;
-    border: 0;
-    border-right: 1px solid var(--kyc-border);
-    border-radius: 0;
-    box-shadow: none;
-    width: 240px;
-}
-
-.kyc-page .sidebar-header {
-    height: 64px;
-    padding: 0 24px;
-    margin-bottom: 8px;
-}
-
-.kyc-page .logo {
-    font-size: 1.125rem;
-    font-weight: 700;
-    color: var(--kyc-text);
-}
-
-.kyc-page .nav-links {
-    padding: 0 12px;
-    gap: 2px;
-}
-
-.kyc-page .nav-item {
-    padding: 10px 12px;
-    border-radius: 8px;
-    color: var(--kyc-muted);
-    font-weight: 500;
-    font-size: 15px;
-    transition: background-color 0.15s ease, color 0.15s ease;
-}
-
-.kyc-page .nav-item:hover {
-    background: var(--kyc-subtle);
-    color: var(--kyc-text);
-    transform: none;
-}
-
-.kyc-page .nav-item.active {
-    background: var(--kyc-subtle);
-    color: var(--kyc-text);
-    font-weight: 600;
-    box-shadow: inset 2px 0 0 var(--kyc-text);
-}
-
-.kyc-page .main-content {
-    margin: 0 0 0 240px;
-    padding: 0;
-    min-width: 0;
-}
-
-.kyc-page .top-bar {
-    height: 64px;
-    margin: 0;
-    padding: 0 32px;
-    background: var(--kyc-surface);
-    backdrop-filter: none;
-    -webkit-backdrop-filter: none;
-    border: 0;
-    border-bottom: 1px solid var(--kyc-border);
-    border-radius: 0;
-    box-shadow: none;
-    gap: 16px;
-}
-
-.kyc-page .user-info {
-    color: var(--kyc-text);
-    font-weight: 500;
-    font-size: 15px;
-    gap: 10px;
-    min-width: 0;
-}
-
-.kyc-page .avatar {
-    width: 32px;
-    height: 32px;
-    border-radius: 6px;
-    background: var(--kyc-subtle);
-    color: var(--kyc-text);
-    border: 1px solid var(--kyc-border);
-    box-shadow: none;
-    font-size: 14px;
-    box-sizing: border-box;
-}
-
-.kyc-page .logout-btn {
-    background: var(--kyc-surface);
-    border: 1px solid var(--kyc-border);
-    color: var(--kyc-text);
-    border-radius: 8px;
-    padding: 8px 14px;
-    font-size: 14px;
-    font-weight: 500;
-}
-
-.kyc-page .logout-btn:hover {
-    background: var(--kyc-subtle);
-    transform: none;
-}
-
-.kyc-page .mobile-menu-btn {
-    color: var(--kyc-text);
-    padding: 8px;
-    margin-right: 0;
-    border-radius: 8px;
-    line-height: 0;
 }
 
 /* --- Main region ------------------------------------------------------------- */
@@ -666,19 +552,6 @@ button.kyc-count:hover {
 }
 
 @media (max-width: 900px) {
-    .kyc-page .sidebar {
-        width: 260px;
-        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16);
-    }
-
-    .kyc-page .main-content {
-        margin: 0;
-    }
-
-    .kyc-page .top-bar {
-        padding: 0 16px;
-    }
-
     .kyc-main {
         padding: 24px 16px;
     }
@@ -1771,5 +1644,75 @@ button.kyc-doc:hover {
 
     .kyc-audit-apply .kyc-btn {
         min-height: 44px;
+    }
+}
+
+/* --- Shared admin look ------------------------------------------------------------
+   Matches the .card, .btn and nav styles in style.css. */
+
+.kyc-main {
+    max-width: 1100px;
+    padding: 0 0 32px;
+}
+
+.kyc-header h1 {
+    font-size: 1.5rem;
+    text-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
+}
+
+.kyc-overview,
+.kyc-queue,
+.kyc-card,
+.kyc-notice {
+    background: var(--kyc-glass);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid var(--kyc-glass-border);
+    border-radius: 20px;
+    box-shadow: 0 8px 32px 0 rgba(31, 38, 135, 0.15);
+    overflow: hidden;
+}
+
+.kyc-card,
+.kyc-notice {
+    padding: 32px;
+}
+
+.kyc-table th {
+    background: rgba(255, 255, 255, 0.35);
+}
+
+.kyc-btn {
+    border-radius: 10px;
+}
+
+.kyc-btn-primary {
+    background: linear-gradient(135deg, #34d399 0%, #10b981 100%);
+    border-color: transparent;
+    box-shadow: 0 4px 15px rgba(16, 185, 129, 0.3);
+}
+
+.kyc-btn-primary:hover:not(:disabled) {
+    background: linear-gradient(135deg, #6ee7b7 0%, #34d399 100%);
+}
+
+.kyc-tab[aria-selected="true"] {
+    color: var(--kyc-focus);
+    border-bottom-color: var(--kyc-accent);
+}
+
+.kyc-tab:hover {
+    color: var(--kyc-focus);
+}
+
+.kyc-page .kyc-field input,
+.kyc-page .kyc-field select,
+.kyc-page .kyc-field textarea {
+    border-radius: 12px;
+}
+
+@media (max-width: 900px) {
+    .kyc-main {
+        padding: 0 0 24px;
     }
 }
