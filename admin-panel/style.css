@@ -29,6 +29,33 @@
     --border-color: rgba(255, 255, 255, 0.3);
 }
 
+/* Base colour behind the page, so a page change never shows bare white. */
+html {
+    background-color: #f3f4f6;
+}
+
+/* Moving between sections: a short crossfade instead of a hard reload. The sidebar and
+   top bar keep their place. Browsers without cross-document view transitions just
+   navigate normally. */
+@media (prefers-reduced-motion: no-preference) {
+    @view-transition {
+        navigation: auto;
+    }
+
+    .sidebar {
+        view-transition-name: admin-sidebar;
+    }
+
+    .top-bar {
+        view-transition-name: admin-topbar;
+    }
+
+    ::view-transition-old(root),
+    ::view-transition-new(root) {
+        animation-duration: 180ms;
+    }
+}
+
 /* Badge Styles */
 .badge-active {
     background: rgba(16, 185, 129, 0.2);

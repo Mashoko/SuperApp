@@ -11,14 +11,13 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="kyc.css">
-    <style>
-        body {
-            display: none;
-        }
-    </style>
     <script>
-        if (!localStorage.getItem('token')) window.location.href = 'login.html';
-        else document.addEventListener('DOMContentLoaded', () => document.body.style.display = 'flex');
+        // Signed out: hide the page while going to the sign-in page. Signed in: show it at once,
+        // so moving between sections doesn't flash a blank page.
+        if (!localStorage.getItem('token')) {
+            document.documentElement.style.visibility = 'hidden';
+            window.location.replace('login.html');
+        }
         window.logout = () => {
             localStorage.removeItem('token');
             localStorage.removeItem('user');
