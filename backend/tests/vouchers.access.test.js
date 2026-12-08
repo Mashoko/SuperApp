@@ -1,13 +1,13 @@
 const request = require('supertest');
 const mongoose = require('mongoose');
-const { signAdminToken } = require('../middleware/auth.middleware');
+const { seedLegacyStaff, legacyStaffToken, createStaff } = require('./helpers/staff');
 const { MongoMemoryServer } = require('mongodb-memory-server');
 
 let mongoServer;
 let app;
 let Voucher;
 
-const token = (role) => signAdminToken({ _id: `test-${role}`, role, username: `test-${role}` });
+const token = (role) => legacyStaffToken(role);
 
 beforeAll(async () => {
   mongoServer = await MongoMemoryServer.create();
@@ -18,6 +18,7 @@ beforeAll(async () => {
     mongoose.connection.once('open', resolve);
   });
   Voucher = require('../models/voucher.model');
+  await seedLegacyStaff([['super_admin'], ['shop_manager'], ['staff'], ['kyc_reviewer']]);
 });
 
 afterAll(async () => {
@@ -48,10 +49,21 @@ describe('GET /api/vouchers (staff list)', () => {
     expect(res.status).toBe(403);
   });
 
-  test.each(['super_admin', 'shop_manager', 'staff'])('lists vouchers for %s', async (role) => {
+  test.each(['super_admin', 'shop_manager'])('lists vouchers for legacy %s', async (role) => {
     const res = await request(app).get('/api/vouchers').set('Authorization', `Bearer ${token(role)}`);
     expect(res.status).toBe(200);
     expect(res.body.map((v) => v.code)).toEqual(['SECRET10']);
+  });
+
+  test('lists vouchers for Marketing', async () => {
+    const { token: t } = await createStaff('marketing');
+    const res = await request(app).get('/api/vouchers').set('Authorization', `Bearer ${t}`);
+    expect(res.status).toBe(200);
+  });
+
+  test('refuses a Catalogue editor (legacy staff)', async () => {
+    const res = await request(app).get('/api/vouchers').set('Authorization', `Bearer ${token('staff')}`);
+    expect(res.status).toBe(403);
   });
 });
 

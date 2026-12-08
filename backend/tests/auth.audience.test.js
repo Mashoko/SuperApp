@@ -2,6 +2,7 @@ const request = require('supertest');
 const mongoose = require('mongoose');
 const jwt = require('jsonwebtoken');
 const { MongoMemoryServer } = require('mongodb-memory-server');
+const { seedLegacyStaff, legacyStaffToken } = require('./helpers/staff');
 
 let mongoServer;
 let app;
@@ -16,6 +17,7 @@ beforeAll(async () => {
     if (mongoose.connection.readyState === 1) return resolve();
     mongoose.connection.once('open', resolve);
   });
+  await seedLegacyStaff([['staff', 'admin1'], ['kyc_reviewer', 'admin1'], ['super_admin', 'admin1'], ['shop_manager', 'admin1']]);
 });
 
 afterAll(async () => {
@@ -23,8 +25,7 @@ afterAll(async () => {
   await mongoServer.stop();
 });
 
-const adminToken = (role) =>
-  mw.signAdminToken({ _id: new mongoose.Types.ObjectId(), role, username: 'admin1' });
+const adminToken = (role) => legacyStaffToken(role, 'admin1');
 const appToken = () =>
   mw.signAppToken({ _id: new mongoose.Types.ObjectId(), sipUsername: '263770000000' });
 
@@ -79,13 +80,25 @@ describe('shop admin routes', () => {
     expect(res.status).toBe(403);
   });
 
-  test.each(shopWrites)('staff is still allowed on %s %s', async (method, url) => {
+  // Legacy roles map to new roles: shop_manager keeps every shop write.
+  test.each(shopWrites)('shop_manager is still allowed on %s %s', async (method, url) => {
     const res = await request(app)
       [method](url)
-      .set('Authorization', `Bearer ${adminToken('staff')}`)
+      .set('Authorization', `Bearer ${adminToken('shop_manager')}`)
       .send({});
     expect(res.status).not.toBe(401);
     expect(res.status).not.toBe(403);
+  });
+
+  // Legacy staff become Catalogue editors: catalogue yes, order status no.
+  test('legacy staff keep catalogue writes but not order status', async () => {
+    const product = await request(app).post('/api/products').set('Authorization', `Bearer ${adminToken('staff')}`).send({});
+    expect(product.status).toBe(400); // allowed through, then the empty product fails validation
+    const order = await request(app)
+      .patch(`/api/orders/${new mongoose.Types.ObjectId()}/status`)
+      .set('Authorization', `Bearer ${adminToken('staff')}`)
+      .send({ status: 'shipped' });
+    expect(order.status).toBe(403);
   });
 });
 

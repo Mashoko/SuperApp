@@ -4,7 +4,7 @@ const request = require('supertest');
 const mongoose = require('mongoose');
 const { MongoMemoryServer } = require('mongodb-memory-server');
 const { createAppUserWithToken } = require('./helpers/app_user');
-const { signAdminToken } = require('../middleware/auth.middleware');
+const { seedLegacyStaff, legacyStaffToken } = require('./helpers/staff');
 
 const TINY_PNG = fs.readFileSync(path.join(__dirname, 'fixtures', 'tiny.png'));
 const DAY = 86400000;
@@ -39,6 +39,12 @@ beforeAll(async () => {
     mongoose.connection.once('open', resolve);
   });
   await KycSettings.create({ rolloutAt: ROLLOUT });
+  await seedLegacyStaff([
+    ['kyc_reviewer', 'rudo.reviewer'],
+    ['super_admin', 'chipo.admin'],
+    ['staff'],
+    ['shop_manager'],
+  ]);
 });
 
 afterEach(async () => {
@@ -73,8 +79,7 @@ afterAll(async () => {
   await mongoServer.stop();
 });
 
-const staffToken = (role, username = `${role}_1`) =>
-  signAdminToken({ _id: new mongoose.Types.ObjectId(), role, username });
+const staffToken = (role, username = `${role}_1`) => legacyStaffToken(role, username);
 const reviewer = () => ({ Authorization: `Bearer ${staffToken('kyc_reviewer', 'rudo.reviewer')}` });
 const superAdmin = () => ({ Authorization: `Bearer ${staffToken('super_admin', 'chipo.admin')}` });
 const auth = (token) => ({ Authorization: `Bearer ${token}` });

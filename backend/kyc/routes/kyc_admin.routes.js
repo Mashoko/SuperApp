@@ -5,7 +5,7 @@ const KycDraft = require('../models/kyc_draft.model');
 const KycDocument = require('../models/kyc_document.model');
 const KycSubmission = require('../models/kyc_submission.model');
 const KycEvent = require('../models/kyc_event.model');
-const { requireAdmin } = require('../../middleware/auth.middleware');
+const { requirePermission } = require('../../middleware/auth.middleware');
 const { KYC_STATUSES, RESTRICTABLE_STATUSES, computeKycState, DAY_MS } = require('../schedule');
 const { kycKeyAvailable, decryptField, maskId } = require('../crypto');
 const { readDecrypted, deleteStored } = require('../storage');
@@ -184,7 +184,8 @@ const settingsDto = (s) => {
 
 // --- Access ---------------------------------------------------------------
 
-router.use(requireAdmin(['super_admin', 'kyc_reviewer']));
+// Every KYC admin route needs kyc.view; decisions and settings need more below.
+router.use(requirePermission('kyc.view'));
 
 // Reads can carry personal data (and a revealed ID number): never let a cache keep them.
 router.use((req, res, next) => {
@@ -375,6 +376,7 @@ const seedDraftFrom = async (appUserId, submission) => {
 
 router.post(
   '/users/:id/approve',
+  requirePermission('kyc.approve'),
   handle(async (req, res) => {
     const { id } = req.params;
     if (!OBJECT_ID.test(id)) return res.status(404).json(USER_NOT_FOUND);
@@ -464,6 +466,7 @@ const newCycleAction = ({ from, to, decision, eventType, notifyKind, reasonField
 
 router.post(
   '/users/:id/reject',
+  requirePermission('kyc.reject'),
   newCycleAction({
     from: 'PENDING_REVIEW',
     to: 'REJECTED',
@@ -477,6 +480,7 @@ router.post(
 
 router.post(
   '/users/:id/request-correction',
+  requirePermission('kyc.request_correction'),
   newCycleAction({
     from: 'PENDING_REVIEW',
     to: 'REQUIRES_CORRECTION',
@@ -490,6 +494,7 @@ router.post(
 
 router.post(
   '/users/:id/expire',
+  requirePermission('kyc.review'),
   newCycleAction({
     from: 'APPROVED',
     to: 'EXPIRED',
@@ -503,6 +508,7 @@ router.post(
 
 router.post(
   '/users/:id/exemption',
+  requirePermission('kyc.review'),
   handle(async (req, res) => {
     const { id } = req.params;
     if (!OBJECT_ID.test(id)) return res.status(404).json(USER_NOT_FOUND);
@@ -543,6 +549,7 @@ router.post(
 // (and records nothing) instead of being swallowed.
 router.post(
   '/users/:id/remind',
+  requirePermission('kyc.review'),
   handle(async (req, res) => {
     const user = await loadUser(req.params.id);
     if (!user) return res.status(404).json(USER_NOT_FOUND);
@@ -596,7 +603,7 @@ router.get(
 
 router.put(
   '/settings',
-  requireAdmin(['super_admin']),
+  requirePermission('kyc.settings.manage'),
   handle(async (req, res) => {
     const body = req.body;
     if (body === null || typeof body !== 'object' || Array.isArray(body)) {
@@ -636,7 +643,7 @@ router.put(
 // Refused without the encryption key, since users could not complete KYC.
 router.post(
   '/settings/launch',
-  requireAdmin(['super_admin']),
+  requirePermission('kyc.launch'),
   requireKycKey,
   handle(async (req, res) => {
     const current = await KycSettings.getSettings();

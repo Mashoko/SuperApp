@@ -14,11 +14,13 @@ async function run() {
   let user = await User.findOne({ username: ADMIN_USERNAME });
   if (!user) user = new User({ username: ADMIN_USERNAME });
   user.password = ADMIN_PASSWORD;
-  user.role = 'super_admin';
+  user.roles = ['owner']; // also sets the legacy role to super_admin on save
+  user.status = 'active';
+  user.tokenVersion = (user.tokenVersion || 0) + 1; // a new password ends old sessions
   await user.save();
 
   await mongoose.disconnect();
-  process.stdout.write(`super_admin ready: ${ADMIN_USERNAME}\n`);
+  process.stdout.write(`owner ready: ${ADMIN_USERNAME}\n`);
 }
 
 run().catch((err) => {

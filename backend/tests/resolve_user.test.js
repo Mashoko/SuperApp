@@ -2,6 +2,7 @@ const request = require('supertest');
 const mongoose = require('mongoose');
 const { MongoMemoryServer } = require('mongodb-memory-server');
 const { bearerFor: bearer } = require('./helpers/app_user');
+const { seedLegacyStaff, legacyStaffToken } = require('./helpers/staff');
 
 let mongoServer;
 let app;
@@ -264,8 +265,8 @@ describe('req.auth from resolveUser', () => {
 });
 
 describe('GET /api/admin/legacy-usage', () => {
-  const adminToken = (role) =>
-    mw.signAdminToken({ _id: new mongoose.Types.ObjectId(), role, username: `${role}1` });
+  beforeAll(() => seedLegacyStaff([['super_admin', 'super_admin1'], ['staff', 'staff1']]));
+  const adminToken = (role) => legacyStaffToken(role, `${role}1`);
   const usage = (token) => {
     const r = request(app).get('/api/admin/legacy-usage');
     return token ? r.set('Authorization', `Bearer ${token}`) : r;

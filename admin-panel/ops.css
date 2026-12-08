@@ -1,0 +1,693 @@
+/* Staff and Activity log pages. Scoped under body.ops-page. The shell (background, sidebar,
+   top bar) comes from style.css; content sits on solid white panels with hairline borders,
+   like the KYC page. */
+
+body.ops-page {
+    --ops-surface: #FFFFFF;
+    --ops-border: rgba(15, 23, 42, 0.12);
+    --ops-control-border: #8A8A93;
+    --ops-text: #1E293B;
+    --ops-muted: #475569;
+    --ops-subtle: #F1F5F9;
+    --ops-accent: #10B981;
+    --ops-accent-hover: #34D399;
+    --ops-on-accent: #052E16;
+    --ops-focus: #059669;
+    --ops-danger: #B91C1C;
+    --ops-danger-bg: #FEF2F2;
+    --ops-warning-bg: #FFFBEB;
+    --ops-warning: #92400E;
+
+    color: var(--ops-text);
+    font-size: 16px;
+    line-height: 1.5;
+}
+
+body.ops-page :focus-visible {
+    outline: 2px solid var(--ops-focus);
+    outline-offset: 2px;
+}
+
+body.ops-page :focus:not(:focus-visible) {
+    outline: none;
+}
+
+.ops-sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+}
+
+.ops-main {
+    width: 100%;
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 32px;
+    box-sizing: border-box;
+}
+
+.ops-main:focus {
+    outline: none;
+}
+
+.ops-header {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+    margin-bottom: 24px;
+}
+
+.ops-header h1 {
+    margin: 0;
+    font-size: 24px;
+    line-height: 1.25;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+}
+
+.ops-subtitle {
+    margin: 4px 0 0;
+    color: var(--ops-muted);
+    max-width: 65ch;
+}
+
+.ops-panel {
+    background: var(--ops-surface);
+    border: 1px solid var(--ops-border);
+    border-radius: 8px;
+}
+
+.ops-notice {
+    background: var(--ops-surface);
+    border: 1px solid var(--ops-border);
+    border-radius: 8px;
+    padding: 24px;
+}
+
+.ops-notice p {
+    margin: 0;
+}
+
+.ops-notice p + p {
+    margin-top: 8px;
+}
+
+/* --- Buttons ---------------------------------------------------------------- */
+
+.ops-btn {
+    appearance: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 40px;
+    padding: 8px 16px;
+    border-radius: 6px;
+    border: 1px solid var(--ops-control-border);
+    background: var(--ops-surface);
+    color: var(--ops-text);
+    font: inherit;
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.ops-btn:hover {
+    background: var(--ops-subtle);
+}
+
+.ops-btn[disabled] {
+    opacity: 0.55;
+    cursor: not-allowed;
+}
+
+.ops-btn-primary {
+    background: var(--ops-accent);
+    border-color: var(--ops-accent);
+    color: var(--ops-on-accent);
+}
+
+.ops-btn-primary:hover {
+    background: var(--ops-accent-hover);
+}
+
+.ops-btn-danger {
+    color: var(--ops-danger);
+    border-color: rgba(185, 28, 28, 0.45);
+}
+
+.ops-btn-danger:hover {
+    background: var(--ops-danger-bg);
+}
+
+.ops-link {
+    appearance: none;
+    background: none;
+    border: 0;
+    padding: 0;
+    font: inherit;
+    color: var(--ops-text);
+    font-weight: 600;
+    text-align: left;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    text-decoration-color: var(--ops-border);
+    cursor: pointer;
+}
+
+.ops-link:hover {
+    text-decoration-color: currentColor;
+}
+
+/* --- Filters ---------------------------------------------------------------- */
+
+.ops-filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    padding: 16px;
+    border-bottom: 1px solid var(--ops-border);
+    align-items: flex-end;
+}
+
+.ops-field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+}
+
+.ops-field-grow {
+    flex: 1 1 220px;
+}
+
+body.ops-page .ops-field label,
+body.ops-page .ops-label {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--ops-text);
+    letter-spacing: 0;
+}
+
+body.ops-page .ops-input {
+    width: 100%;
+    min-height: 40px;
+    padding: 8px 12px;
+    border: 1px solid var(--ops-control-border);
+    border-radius: 6px;
+    background: var(--ops-surface);
+    color: var(--ops-text);
+    font: inherit;
+    font-size: 16px;
+    box-shadow: none;
+    box-sizing: border-box;
+}
+
+body.ops-page .ops-input:focus {
+    background: var(--ops-surface);
+    border-color: var(--ops-focus);
+    box-shadow: 0 0 0 2px rgba(5, 150, 105, 0.25);
+}
+
+.ops-hint {
+    margin: 0;
+    font-size: 14px;
+    color: var(--ops-muted);
+}
+
+.ops-error {
+    margin: 0;
+    font-size: 14px;
+    color: var(--ops-danger);
+}
+
+/* --- Table (rows become cards under 640px) ------------------------------------ */
+
+.ops-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 15px;
+}
+
+.ops-table th {
+    text-align: left;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--ops-muted);
+    padding: 10px 16px;
+    border-bottom: 1px solid var(--ops-border);
+    white-space: nowrap;
+}
+
+.ops-table td {
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--ops-border);
+    vertical-align: top;
+}
+
+.ops-table tr:last-child td {
+    border-bottom: 0;
+}
+
+.ops-table .ops-num {
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.ops-cell-sub {
+    display: block;
+    color: var(--ops-muted);
+    font-size: 14px;
+}
+
+.ops-empty {
+    padding: 32px 16px;
+    text-align: center;
+    color: var(--ops-muted);
+}
+
+.ops-empty p {
+    margin: 0;
+}
+
+.ops-pager {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 16px;
+    border-top: 1px solid var(--ops-border);
+    font-size: 14px;
+    color: var(--ops-muted);
+    font-variant-numeric: tabular-nums;
+}
+
+.ops-pager-buttons {
+    display: flex;
+    gap: 8px;
+}
+
+/* --- Badges ----------------------------------------------------------------- */
+
+.ops-badge {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 4px;
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.5;
+    white-space: nowrap;
+    border: 1px solid var(--ops-border);
+    background: var(--ops-subtle);
+    color: var(--ops-text);
+}
+
+.ops-badge-active {
+    background: #ECFDF5;
+    border-color: #A7F3D0;
+    color: #065F46;
+}
+
+.ops-badge-disabled {
+    background: var(--ops-danger-bg);
+    border-color: #FECACA;
+    color: var(--ops-danger);
+}
+
+.ops-badge-pending {
+    background: var(--ops-warning-bg);
+    border-color: #FDE68A;
+    color: var(--ops-warning);
+}
+
+.ops-roles {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+}
+
+/* --- Dialogs ---------------------------------------------------------------- */
+
+.ops-dialog {
+    border: 1px solid var(--ops-border);
+    border-radius: 8px;
+    padding: 0;
+    width: min(640px, calc(100vw - 32px));
+    max-height: calc(100vh - 48px);
+    background: var(--ops-surface);
+    color: var(--ops-text);
+    box-shadow: 0 20px 50px rgba(15, 23, 42, 0.25);
+}
+
+.ops-dialog::backdrop {
+    background: rgba(15, 23, 42, 0.45);
+}
+
+.ops-dialog-wide {
+    width: min(880px, calc(100vw - 32px));
+}
+
+.ops-dialog-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 20px 24px 12px;
+    border-bottom: 1px solid var(--ops-border);
+    position: sticky;
+    top: 0;
+    background: var(--ops-surface);
+    z-index: 1;
+}
+
+.ops-dialog-head h2 {
+    margin: 0;
+    font-size: 20px;
+    line-height: 1.3;
+    text-shadow: none;
+    color: var(--ops-text);
+}
+
+.ops-dialog-body {
+    padding: 20px 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+}
+
+.ops-dialog-foot {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    flex-wrap: wrap;
+    padding: 12px 24px 20px;
+}
+
+.ops-close {
+    appearance: none;
+    border: 1px solid transparent;
+    background: none;
+    border-radius: 6px;
+    width: 40px;
+    height: 40px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--ops-muted);
+    cursor: pointer;
+    flex: none;
+}
+
+.ops-close:hover {
+    background: var(--ops-subtle);
+    color: var(--ops-text);
+}
+
+.ops-section h3 {
+    margin: 0 0 8px;
+    font-size: 16px;
+    font-weight: 700;
+}
+
+.ops-facts {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: 6px 16px;
+    margin: 0;
+    font-size: 15px;
+}
+
+.ops-facts dt {
+    color: var(--ops-muted);
+}
+
+.ops-facts dd {
+    margin: 0;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+/* Role picker */
+.ops-role-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+
+.ops-role-option {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 4px 12px;
+    align-items: start;
+    padding: 12px;
+    border: 1px solid var(--ops-border);
+    border-radius: 6px;
+    cursor: pointer;
+}
+
+.ops-role-option:has(input:checked) {
+    border-color: var(--ops-focus);
+    background: #F0FDF4;
+}
+
+.ops-role-option.is-locked {
+    cursor: not-allowed;
+    opacity: 0.6;
+}
+
+body.ops-page .ops-role-option input {
+    width: 18px;
+    height: 18px;
+    margin: 3px 0 0;
+    padding: 0;
+    accent-color: var(--ops-focus);
+    box-shadow: none;
+}
+
+.ops-role-name {
+    font-weight: 600;
+}
+
+.ops-role-desc {
+    grid-column: 2;
+    font-size: 14px;
+    color: var(--ops-muted);
+}
+
+/* One-time link */
+.ops-link-box {
+    display: flex;
+    gap: 8px;
+    align-items: stretch;
+}
+
+.ops-link-box .ops-input {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 14px;
+}
+
+.ops-callout {
+    border: 1px solid #FDE68A;
+    background: var(--ops-warning-bg);
+    color: var(--ops-warning);
+    border-radius: 6px;
+    padding: 12px 14px;
+    font-size: 14px;
+}
+
+.ops-callout p {
+    margin: 0;
+}
+
+/* Activity list inside the staff dialog */
+.ops-activity {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    border: 1px solid var(--ops-border);
+    border-radius: 6px;
+}
+
+.ops-activity li {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 12px;
+    font-size: 14px;
+}
+
+.ops-activity li + li {
+    border-top: 1px solid var(--ops-border);
+}
+
+.ops-activity time {
+    color: var(--ops-muted);
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+
+/* Before / after detail in the activity log */
+.ops-diff {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 14px;
+}
+
+.ops-diff th,
+.ops-diff td {
+    text-align: left;
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--ops-border);
+    vertical-align: top;
+    overflow-wrap: anywhere;
+}
+
+.ops-diff th {
+    color: var(--ops-muted);
+    font-weight: 600;
+}
+
+.ops-diff code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 13px;
+    white-space: pre-wrap;
+}
+
+.ops-status {
+    min-height: 1.5em;
+}
+
+.ops-skeleton {
+    display: block;
+    height: 14px;
+    border-radius: 4px;
+    background: var(--ops-subtle);
+}
+
+@media (max-width: 900px) {
+    .ops-main {
+        padding: 16px 0;
+    }
+}
+
+@media (max-width: 640px) {
+    .ops-table thead {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+    }
+
+    .ops-table,
+    .ops-table tbody,
+    .ops-table tr,
+    .ops-table td {
+        display: block;
+        width: 100%;
+        box-sizing: border-box;
+    }
+
+    .ops-table tr {
+        padding: 12px 16px;
+        border-bottom: 1px solid var(--ops-border);
+    }
+
+    .ops-table tr:last-child {
+        border-bottom: 0;
+    }
+
+    .ops-table td {
+        padding: 2px 0;
+        border: 0;
+    }
+
+    .ops-table td[data-label]::before {
+        content: attr(data-label);
+        display: block;
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--ops-muted);
+    }
+
+    .ops-table td.ops-primary-cell::before {
+        content: none;
+    }
+
+    .ops-table td.ops-primary-cell {
+        font-size: 16px;
+        padding-bottom: 6px;
+    }
+
+    .ops-filters .ops-field {
+        flex: 1 1 100%;
+    }
+
+    .ops-facts {
+        grid-template-columns: 1fr;
+        gap: 0;
+    }
+
+    .ops-facts dd {
+        margin-bottom: 8px;
+    }
+
+    .ops-link-box {
+        flex-direction: column;
+    }
+
+    .ops-dialog-foot .ops-btn {
+        flex: 1 1 auto;
+    }
+}
+
+@media (pointer: coarse) {
+    .ops-btn,
+    body.ops-page .ops-input,
+    .ops-close {
+        min-height: 44px;
+    }
+
+    .ops-close {
+        width: 44px;
+    }
+}
+
+.ops-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.ops-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.ops-section > .ops-hint,
+.ops-section > .ops-role-list {
+    margin-bottom: 12px;
+}
+
+body.ops-page .ops-role-option {
+    font-weight: 400;
+    margin: 0;
+}
+
+.ops-role-option .ops-role-desc {
+    font-weight: 400;
+}

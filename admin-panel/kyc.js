@@ -13,10 +13,10 @@
     validateExemption,
     validateSettings,
     createApi,
-    currentRole,
   } = window.KycLib;
 
-  const ALLOWED_ROLES = ['super_admin', 'kyc_reviewer'];
+  // UI only: the server checks each permission again.
+  const can = (perm) => !!(window.Session && window.Session.can(perm));
   const NO_ACCESS = "You don't have access to this.";
   const PAGE_SIZE = 25;
   const SEARCH_DELAY_MS = 300;
@@ -174,7 +174,7 @@
     );
   };
 
-  if (!ALLOWED_ROLES.includes(currentRole())) {
+  if (!can('kyc.view')) {
     renderNoAccess();
     return;
   }
@@ -1754,7 +1754,8 @@
 
   // --- Settings ------------------------------------------------------------------
 
-  const isSuperAdmin = currentRole() === 'super_admin';
+  const canManageSettings = can('kyc.settings.manage');
+  const canLaunch = can('kyc.launch');
   const RANGE_ERROR = 'Enter a whole number from 1 to 365.';
   const LAUNCH_WORD = 'LAUNCH';
   const ALREADY_LAUNCHED = 'KYC has already been launched.';
@@ -1996,7 +1997,7 @@
     }
   }
 
-  const settingsForm = isSuperAdmin
+  const settingsForm = canManageSettings
     ? el(
         'form',
         { className: 'kyc-card kyc-settings-form', 'aria-labelledby': 'kyc-settings-title', on: { submit: onSave } },
@@ -2059,7 +2060,7 @@
   const launchConfirmed = () => launchInput.value.trim() === LAUNCH_WORD;
 
   function syncLaunch() {
-    if (!isSuperAdmin) return;
+    if (!canManageSettings) return;
     const data = settingsView.data;
     if (data) {
       launchText.textContent = `Launching starts the ${data.enforcementDays}-day deadline today for everyone who hasn't verified or submitted. Reminders begin, and anyone who hasn't submitted in time will be restricted. This can't be undone.`;
@@ -2106,7 +2107,7 @@
 
   launchInput.addEventListener('input', syncLaunch);
 
-  const launchForm = isSuperAdmin
+  const launchForm = canLaunch
     ? el(
         'form',
         { className: 'kyc-card kyc-launch', 'aria-labelledby': 'kyc-launch-title', on: { submit: onLaunch } },
@@ -2130,8 +2131,8 @@
     renderSettingsStatus();
     const parts = [el('div', { className: 'kyc-card kyc-settings-head' }, settingsStatus)];
     parts.push(settingsMessage, settingsAlert);
-    parts.push(isSuperAdmin ? settingsForm : settingsList(data));
-    if (isSuperAdmin && !data.rolloutAt) parts.push(launchForm);
+    parts.push(canManageSettings ? settingsForm : settingsList(data));
+    if (canLaunch && !data.rolloutAt) parts.push(launchForm);
     settingsBody.replaceChildren(...parts);
     syncLaunch();
   }
@@ -2174,7 +2175,7 @@
       settingsAlert.textContent = '';
     }
     // Unsaved edits are kept when the settings are reloaded.
-    const dirty = isSuperAdmin && changedKeys().length > 0;
+    const dirty = canManageSettings && changedKeys().length > 0;
     if (!settingsView.data) renderSettingsLoading();
     try {
       const data = await api.get('/settings', { signal: controller.signal });
@@ -2182,8 +2183,8 @@
       settingsView.controller = null;
       if (!data || typeof data !== 'object') throw new Error(GENERIC);
       settingsView.data = data;
-      if (isSuperAdmin && !dirty) fillForm(data);
-      else if (isSuperAdmin) syncSaveButton();
+      if (canManageSettings && !dirty) fillForm(data);
+      else if (canManageSettings) syncSaveButton();
       renderSettings();
     } catch (err) {
       if (err && err.name === 'AbortError') return;
@@ -2201,7 +2202,7 @@
   // Reloaded each time the tab opens, unless there are unsaved changes.
   function showSettings() {
     if (settingsView.launching) return;
-    if (settingsView.data && isSuperAdmin && changedKeys().length > 0) return;
+    if (settingsView.data && canManageSettings && changedKeys().length > 0) return;
     loadSettings();
   }
 

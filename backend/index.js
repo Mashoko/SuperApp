@@ -39,11 +39,12 @@ app.use(express.json());
 const path = require('path');
 const multer = require('multer');
 const fs = require('fs');
-const { requireAdmin, signAdminToken } = require('./middleware/auth.middleware');
+const { requirePermission, requireAnyPermission, signAdminToken } = require('./middleware/auth.middleware');
+const { audited, recordAudit, diff } = require('./audit/audit');
+const { mountCrudRoutes } = require('./admin/crud_routes');
 
 // Staff roles that manage the shop: catalogue, shops, banners, vouchers, FAQs, uploads and
 // order status. kyc_reviewer is deliberately left out.
-const SHOP_ADMIN_ROLES = ['super_admin', 'shop_manager', 'staff'];
 const { resolveUser, getLegacyUsage } = require('./middleware/resolve_user.middleware');
 const { requireKycAccess } = require('./kyc/require_kyc_access.middleware');
 const crypto = require('crypto');
@@ -116,7 +117,7 @@ mongoose.connect(process.env.MONGO_URI)
 app.use('/uploads', express.static('uploads'));
 
 // Routes
-app.post('/api/upload', requireAdmin(SHOP_ADMIN_ROLES), upload.single('image'), (req, res) => {
+app.post('/api/upload', requireAnyPermission('products.images.upload', 'banners.create', 'banners.edit'), upload.single('image'), async (req, res) => {
     if (!req.file) {
         return res.status(400).json({ message: 'No file uploaded.' });
     }
@@ -126,6 +127,12 @@ app.post('/api/upload', requireAdmin(SHOP_ADMIN_ROLES), upload.single('image'), 
     const protocol = req.protocol;
     const host = req.get('host');
     const fileUrl = `${protocol}://${host}/uploads/${req.file.filename}`;
+    if (!(await audited(req, res, {
+        action: 'IMAGE_UPLOADED',
+        resourceType: 'upload',
+        resourceId: req.file.filename,
+        after: { file: req.file.filename, size: req.file.size, type: req.file.mimetype },
+    }))) return;
     res.json({ imageUrl: fileUrl });
 });
 
@@ -146,44 +153,91 @@ app.use('/api/app-auth', require('./routes/app_auth.routes'));
 app.use('/api/kyc', require('./kyc/routes/kyc_user.routes'));
 app.use('/api/notifications', require('./kyc/routes/notifications.routes'));
 app.use('/api/admin/kyc', require('./kyc/routes/kyc_admin.routes'));
+const { adminStaffRouter, publicStaffAuthRouter } = require('./routes/staff.routes');
+app.use('/api/admin/audit', require('./routes/audit.routes'));
+app.use('/api/admin', adminStaffRouter);
+app.use('/api/auth', publicStaffAuthRouter);
 app.use('/api/payments', require('./routes/payments.routes'));
-app.post('/api/auth/register', authLimiter, requireAdmin(['super_admin']), async (req, res) => {
+// Kept for older scripts: creates an active Catalogue editor. New accounts are
+// made from the Staff page (POST /api/admin/staff), which supports roles and invitations.
+app.post('/api/auth/register', authLimiter, requirePermission('staff.create', 'staff.roles.assign'), async (req, res) => {
+    let user;
     try {
         const { username, password } = req.body;
-        if (!username || !password) {
+        if (typeof username !== 'string' || typeof password !== 'string' || !username.trim() || !password) {
           return res.status(400).json({ message: 'Username and password are required' });
         }
-        const user = new User({ username, password }); // role defaults to 'staff' in schema
+        user = new User({ username: username.trim(), password, roles: ['catalogue_editor'], status: 'active', createdBy: req.staff._id });
         await user.save();
-        res.status(201).json({ message: 'User created successfully' });
     } catch (err) {
-        res.status(400).json({ message: err.message });
+        return res.status(400).json({ message: err.message });
     }
+    if (!(await audited(req, res, { action: 'STAFF_CREATED', resourceType: 'staff', resourceId: user._id, after: { username: user.username, roles: user.roles, status: user.status } }))) return;
+    res.status(201).json({ message: 'User created successfully' });
 });
 
 // Token vs legacy-fallback request counts since this process started (see docs/app-sessions.md).
-app.get('/api/admin/legacy-usage', requireAdmin(['super_admin']), (req, res) => {
+app.get('/api/admin/legacy-usage', requirePermission('system.diagnostics.view'), (req, res) => {
     res.json(getLegacyUsage());
 });
+
+const LOGIN_MAX_FAILURES = 5;
+const LOGIN_LOCK_MS = 15 * 60 * 1000;
+const INVALID_LOGIN = { message: 'Invalid credentials' };
 
 app.post('/api/auth/login', authLimiter, async (req, res) => {
     try {
         const { username, password } = req.body;
-        const user = await User.findOne({ username });
+        if (typeof username !== 'string' || typeof password !== 'string') {
+            return res.status(400).json(INVALID_LOGIN);
+        }
+        const user = await User.findOne({ username: username.trim() });
         if (!user) {
-            return res.status(400).json({ message: 'Invalid credentials' });
+            await recordAudit(req, { action: 'STAFF_LOGIN_FAILED', resourceType: 'staff', actorUsername: username.trim().slice(0, 80), reason: 'unknown username' }).catch((e) => console.error('[audit] login', e.message));
+            return res.status(400).json(INVALID_LOGIN);
+        }
+
+        if (user.lockedUntil && user.lockedUntil > new Date()) {
+            const minutes = Math.ceil((user.lockedUntil - Date.now()) / 60000);
+            return res.status(429).json({ message: `Too many failed attempts. Try again in ${minutes} minute${minutes === 1 ? '' : 's'}.` });
         }
 
         const isMatch = await user.comparePassword(password);
         if (!isMatch) {
-            return res.status(400).json({ message: 'Invalid credentials' });
+            const failures = (user.failedLoginCount || 0) + 1;
+            const update = failures >= LOGIN_MAX_FAILURES
+                ? { failedLoginCount: 0, lockedUntil: new Date(Date.now() + LOGIN_LOCK_MS) }
+                : { failedLoginCount: failures };
+            await User.updateOne({ _id: user._id }, { $set: update });
+            await recordAudit(req, { action: 'STAFF_LOGIN_FAILED', resourceType: 'staff', resourceId: user._id, actorId: user._id, actorUsername: user.username, reason: failures >= LOGIN_MAX_FAILURES ? 'locked after repeated failures' : 'wrong password' }).catch((e) => console.error('[audit] login', e.message));
+            return res.status(400).json(INVALID_LOGIN);
         }
 
-        const token = signAdminToken(user);
+        if (user.status === 'disabled') {
+            return res.status(403).json({ message: 'This account is disabled. Contact the shop owner.' });
+        }
+        if (user.status !== 'active') return res.status(400).json(INVALID_LOGIN);
 
-        res.json({ token, user: { id: user._id, username: user.username, role: user.role } });
+        await User.updateOne({ _id: user._id }, { $set: { lastLoginAt: new Date(), failedLoginCount: 0 }, $unset: { lockedUntil: 1 } });
+        const token = signAdminToken(user);
+        const roles = user.effectiveRoles();
+        const { permissionsForRoles } = require('./rbac/roles');
+        await recordAudit(req, { action: 'STAFF_LOGIN', resourceType: 'staff', resourceId: user._id, actorId: user._id, actorUsername: user.username }).catch((e) => console.error('[audit] login', e.message));
+
+        res.json({
+            token,
+            user: {
+                id: user._id,
+                username: user.username,
+                name: user.name || null,
+                role: user.role || null,
+                roles,
+                permissions: [...permissionsForRoles(roles)].sort(),
+            },
+        });
     } catch (err) {
-        res.status(500).json({ message: err.message });
+        console.error('[login]', err.message);
+        res.status(500).json({ message: 'Sign-in failed. Try again.' });
     }
 });
 
@@ -267,56 +321,85 @@ app.get('/api/products', resolveUser({ field: 'userId', required: false }), asyn
 });
 
 // Create a product
-app.post('/api/products', requireAdmin(SHOP_ADMIN_ROLES), async (req, res) => {
-    const product = new Product({
-        name: req.body.name,
-        description: req.body.description,
-        price: req.body.price,
-        imageUrl: req.body.imageUrl,
-        category: req.body.category,
-        stock: req.body.stock,
-        discountPrice: req.body.discountPrice,
-        isAvailable: req.body.isAvailable
-    });
+// Which permission each editable product field needs, beyond products.edit.
+const PRODUCT_FIELD_PERMISSIONS = {
+    price: 'products.price.edit',
+    discountPrice: 'products.price.edit',
+    stock: 'products.stock.edit',
+    isAvailable: 'products.publish',
+};
+const PRODUCT_FIELDS = ['name', 'description', 'price', 'imageUrl', 'category', 'stock', 'discountPrice', 'isAvailable'];
 
-    try {
-        const newProduct = await product.save();
-        res.status(201).json(newProduct);
-    } catch (err) {
-        res.status(400).json({ message: err.message });
+// A new product needs its first price and stock. Setting them is allowed with
+// products.create; changing them later needs the price or stock permission.
+app.post('/api/products', requirePermission('products.create'), async (req, res) => {
+    const fields = {};
+    for (const key of PRODUCT_FIELDS) {
+        if (req.body[key] !== undefined) fields[key] = req.body[key];
     }
+    if (fields.isAvailable !== undefined && !req.user.permissions.has('products.publish')) {
+        return res.status(403).json({ message: 'You do not have permission to show or hide products.' });
+    }
+    let newProduct;
+    try {
+        newProduct = await new Product(fields).save();
+    } catch (err) {
+        return res.status(400).json({ message: err.message });
+    }
+    if (!(await audited(req, res, { action: 'PRODUCT_CREATED', resourceType: 'product', resourceId: newProduct._id, after: newProduct }))) return;
+    res.status(201).json(newProduct);
 });
 
 // Update a product
-app.put('/api/products/:id', requireAdmin(SHOP_ADMIN_ROLES), async (req, res) => {
-    try {
-        const allowed = ['name', 'description', 'price', 'imageUrl', 'category', 'stock', 'discountPrice', 'isAvailable'];
-        const update = {};
-        for (const key of allowed) {
-            if (req.body[key] !== undefined) update[key] = req.body[key];
-        }
-        const updatedProduct = await Product.findByIdAndUpdate(
-            req.params.id,
-            { $set: update },
-            { new: true }
-        );
-        if (!updatedProduct) {
-            return res.status(404).json({ message: 'Product not found' });
-        }
-        res.json(updatedProduct);
-    } catch (err) {
-        res.status(400).json({ message: err.message });
+app.put('/api/products/:id', requirePermission('products.edit'), async (req, res) => {
+    if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ message: 'Product not found' });
+    const update = {};
+    for (const key of PRODUCT_FIELDS) {
+        if (req.body[key] !== undefined) update[key] = req.body[key];
     }
+    let before;
+    let updatedProduct;
+    try {
+        before = await Product.findById(req.params.id).lean();
+        if (!before) return res.status(404).json({ message: 'Product not found' });
+
+        // Only fields that actually change need their permission: the panel
+        // sends the whole form back on every save.
+        for (const [key, perm] of Object.entries(PRODUCT_FIELD_PERMISSIONS)) {
+            if (update[key] === undefined) continue;
+            const same = JSON.stringify(update[key]) === JSON.stringify(before[key]) || Number(update[key]) === before[key];
+            if (!same && !req.user.permissions.has(perm)) {
+                const what = { 'products.price.edit': 'change prices', 'products.stock.edit': 'change stock', 'products.publish': 'show or hide products' }[perm];
+                return res.status(403).json({ message: `You do not have permission to ${what}.` });
+            }
+            if (same) delete update[key];
+        }
+
+        updatedProduct = await Product.findByIdAndUpdate(req.params.id, { $set: update }, { new: true, runValidators: true });
+    } catch (err) {
+        return res.status(400).json({ message: err.message });
+    }
+    const changes = diff(before, updatedProduct);
+    const changed = Object.keys(changes.after);
+    let action = 'PRODUCT_UPDATED';
+    if (changed.length && changed.every((k) => k === 'price' || k === 'discountPrice')) action = 'PRODUCT_PRICE_UPDATED';
+    else if (changed.length && changed.every((k) => k === 'stock')) action = 'PRODUCT_STOCK_UPDATED';
+    if (changed.length && !(await audited(req, res, { action, resourceType: 'product', resourceId: updatedProduct._id, ...changes }))) return;
+    res.json(updatedProduct);
 });
 
 // Soft Delete a product
-app.delete('/api/products/:id', requireAdmin(SHOP_ADMIN_ROLES), async (req, res) => {
+app.delete('/api/products/:id', requirePermission('products.delete'), async (req, res) => {
+    if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ message: 'Product not found' });
+    let product;
     try {
-        await Product.findByIdAndUpdate(req.params.id, { isDeleted: true });
-        res.json({ message: 'Product deleted' });
+        product = await Product.findByIdAndUpdate(req.params.id, { isDeleted: true }, { new: false });
     } catch (err) {
-        res.status(500).json({ message: err.message });
+        return res.status(500).json({ message: err.message });
     }
+    if (!product) return res.status(404).json({ message: 'Product not found' });
+    if (!(await audited(req, res, { action: 'PRODUCT_DELETED', resourceType: 'product', resourceId: product._id, before: { name: product.name, price: product.price, stock: product.stock } }))) return;
+    res.json({ message: 'Product deleted' });
 });
 
 // --- Category Routes ---
@@ -344,35 +427,10 @@ app.get('/api/categories', async (req, res) => {
     }
 });
 
-// Create Category
-app.post('/api/categories', requireAdmin(SHOP_ADMIN_ROLES), async (req, res) => {
-    const category = new Category(req.body);
-    try {
-        const newCategory = await category.save();
-        res.status(201).json(newCategory);
-    } catch (err) {
-        res.status(400).json({ message: err.message });
-    }
-});
-
-// Update Category
-app.put('/api/categories/:id', requireAdmin(SHOP_ADMIN_ROLES), async (req, res) => {
-    try {
-        const updatedCategory = await Category.findByIdAndUpdate(req.params.id, req.body, { new: true });
-        res.json(updatedCategory);
-    } catch (err) {
-        res.status(400).json({ message: err.message });
-    }
-});
-
-// Delete Category
-app.delete('/api/categories/:id', requireAdmin(SHOP_ADMIN_ROLES), async (req, res) => {
-    try {
-        await Category.findByIdAndDelete(req.params.id);
-        res.json({ message: 'Category deleted' });
-    } catch (err) {
-        res.status(500).json({ message: err.message });
-    }
+mountCrudRoutes(app, {
+    path: '/api/categories', Model: Category, resourceType: 'category', action: 'CATEGORY',
+    perms: { create: 'categories.create', edit: 'categories.edit', delete: 'categories.delete' },
+    deletedMessage: 'Category deleted',
 });
 
 // --- FAQ Routes ---
@@ -386,35 +444,10 @@ app.get('/api/faqs', async (req, res) => {
     }
 });
 
-// Create FAQ category
-app.post('/api/faqs', requireAdmin(SHOP_ADMIN_ROLES), async (req, res) => {
-    const faq = new Faq(req.body);
-    try {
-        const newFaq = await faq.save();
-        res.status(201).json(newFaq);
-    } catch (err) {
-        res.status(400).json({ message: err.message });
-    }
-});
-
-// Update FAQ category
-app.put('/api/faqs/:id', requireAdmin(SHOP_ADMIN_ROLES), async (req, res) => {
-    try {
-        const updatedFaq = await Faq.findByIdAndUpdate(req.params.id, req.body, { new: true });
-        res.json(updatedFaq);
-    } catch (err) {
-        res.status(400).json({ message: err.message });
-    }
-});
-
-// Delete FAQ category
-app.delete('/api/faqs/:id', requireAdmin(SHOP_ADMIN_ROLES), async (req, res) => {
-    try {
-        await Faq.findByIdAndDelete(req.params.id);
-        res.json({ message: 'FAQ category deleted' });
-    } catch (err) {
-        res.status(500).json({ message: err.message });
-    }
+mountCrudRoutes(app, {
+    path: '/api/faqs', Model: Faq, resourceType: 'faq', action: 'FAQ',
+    perms: { create: 'faqs.create', edit: 'faqs.edit', delete: 'faqs.delete' },
+    deletedMessage: 'FAQ category deleted',
 });
 
 // --- Shop Routes ---
@@ -428,35 +461,10 @@ app.get('/api/shops', async (req, res) => {
     }
 });
 
-// Create Shop
-app.post('/api/shops', requireAdmin(SHOP_ADMIN_ROLES), async (req, res) => {
-    const shop = new Shop(req.body);
-    try {
-        const newShop = await shop.save();
-        res.status(201).json(newShop);
-    } catch (err) {
-        res.status(400).json({ message: err.message });
-    }
-});
-
-// Update Shop
-app.put('/api/shops/:id', requireAdmin(SHOP_ADMIN_ROLES), async (req, res) => {
-    try {
-        const updatedShop = await Shop.findByIdAndUpdate(req.params.id, req.body, { new: true });
-        res.json(updatedShop);
-    } catch (err) {
-        res.status(400).json({ message: err.message });
-    }
-});
-
-// Delete Shop
-app.delete('/api/shops/:id', requireAdmin(SHOP_ADMIN_ROLES), async (req, res) => {
-    try {
-        await Shop.findByIdAndDelete(req.params.id);
-        res.json({ message: 'Shop deleted' });
-    } catch (err) {
-        res.status(500).json({ message: err.message });
-    }
+mountCrudRoutes(app, {
+    path: '/api/shops', Model: Shop, resourceType: 'shop', action: 'SHOP',
+    perms: { create: 'shops.create', edit: 'shops.edit', delete: 'shops.delete' },
+    deletedMessage: 'Shop deleted',
 });
 
 // --- Banner Routes ---
@@ -472,35 +480,10 @@ app.get('/api/banners', async (req, res) => {
     }
 });
 
-// Create Banner
-app.post('/api/banners', requireAdmin(SHOP_ADMIN_ROLES), async (req, res) => {
-    const banner = new Banner(req.body);
-    try {
-        const newBanner = await banner.save();
-        res.status(201).json(newBanner);
-    } catch (err) {
-        res.status(400).json({ message: err.message });
-    }
-});
-
-// Update Banner
-app.put('/api/banners/:id', requireAdmin(SHOP_ADMIN_ROLES), async (req, res) => {
-    try {
-        const updatedBanner = await Banner.findByIdAndUpdate(req.params.id, req.body, { new: true });
-        res.json(updatedBanner);
-    } catch (err) {
-        res.status(400).json({ message: err.message });
-    }
-});
-
-// Delete Banner
-app.delete('/api/banners/:id', requireAdmin(SHOP_ADMIN_ROLES), async (req, res) => {
-    try {
-        await Banner.findByIdAndDelete(req.params.id);
-        res.json({ message: 'Banner deleted' });
-    } catch (err) {
-        res.status(500).json({ message: err.message });
-    }
+mountCrudRoutes(app, {
+    path: '/api/banners', Model: Banner, resourceType: 'banner', action: 'BANNER',
+    perms: { create: 'banners.create', edit: 'banners.edit', delete: 'banners.delete' },
+    deletedMessage: 'Banner deleted',
 });
 
 // --- Voucher Routes ---
@@ -509,7 +492,7 @@ const Voucher = require('./models/voucher.model');
 // Get all vouchers
 // Staff only: the list holds every live discount code. Customers check one code
 // at a time through POST /api/validate-voucher.
-app.get('/api/vouchers', requireAdmin(SHOP_ADMIN_ROLES), async (req, res) => {
+app.get('/api/vouchers', requirePermission('vouchers.view'), async (req, res) => {
     try {
         const vouchers = await Voucher.find().sort({ createdAt: -1 });
         res.json(vouchers);
@@ -519,14 +502,19 @@ app.get('/api/vouchers', requireAdmin(SHOP_ADMIN_ROLES), async (req, res) => {
 });
 
 // Create Voucher
-app.post('/api/vouchers', requireAdmin(SHOP_ADMIN_ROLES), async (req, res) => { // Auth required for creation
-    const voucher = new Voucher(req.body);
-    try {
-        const newVoucher = await voucher.save();
-        res.status(201).json(newVoucher);
-    } catch (err) {
-        res.status(400).json({ message: err.message });
+app.post('/api/vouchers', requirePermission('vouchers.create'), async (req, res) => {
+    const fields = {};
+    for (const key of ['code', 'discountType', 'value', 'expirationDate', 'usageLimit', 'isActive']) {
+        if (req.body[key] !== undefined) fields[key] = req.body[key];
     }
+    let newVoucher;
+    try {
+        newVoucher = await new Voucher(fields).save();
+    } catch (err) {
+        return res.status(400).json({ message: err.message });
+    }
+    if (!(await audited(req, res, { action: 'VOUCHER_CREATED', resourceType: 'voucher', resourceId: newVoucher._id, after: newVoucher }))) return;
+    res.status(201).json(newVoucher);
 });
 
 // Validate Voucher
@@ -759,19 +747,27 @@ app.get('/api/orders', resolveUser({ field: 'userId' }), requireKycAccess, async
 });
 
 // PATCH /api/orders/:id/status  (admin)
-app.patch('/api/orders/:id/status', requireAdmin(SHOP_ADMIN_ROLES), async (req, res) => {
-  try {
-    const { status } = req.body;
-    const validStatuses = ['pending', 'confirmed', 'processing', 'shipped', 'delivered', 'cancelled'];
-    if (!validStatuses.includes(status)) {
-      return res.status(400).json({ message: 'Invalid status' });
-    }
-    const order = await Order.findByIdAndUpdate(req.params.id, { status }, { new: true });
-    if (!order) return res.status(404).json({ message: 'Order not found' });
-    res.json(order);
-  } catch (err) {
-    res.status(500).json({ message: err.message });
+app.patch('/api/orders/:id/status', requirePermission('orders.status.update'), async (req, res) => {
+  const { status } = req.body;
+  const validStatuses = ['pending', 'confirmed', 'processing', 'shipped', 'delivered', 'cancelled'];
+  if (!validStatuses.includes(status)) {
+    return res.status(400).json({ message: 'Invalid status' });
   }
+  if (status === 'cancelled' && !req.user.permissions.has('orders.cancel')) {
+    return res.status(403).json({ message: 'You do not have permission to cancel orders.' });
+  }
+  if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ message: 'Order not found' });
+  let before;
+  let order;
+  try {
+    before = await Order.findById(req.params.id).select('status').lean();
+    if (!before) return res.status(404).json({ message: 'Order not found' });
+    order = await Order.findByIdAndUpdate(req.params.id, { status }, { new: true });
+  } catch (err) {
+    return res.status(500).json({ message: err.message });
+  }
+  if (!(await audited(req, res, { action: 'ORDER_STATUS_CHANGED', resourceType: 'order', resourceId: order._id, before: { status: before.status }, after: { status: order.status } }))) return;
+  res.json(order);
 });
 
 // --- Wishlist Routes ---

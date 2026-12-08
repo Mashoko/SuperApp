@@ -587,3 +587,7 @@ input:checked+.toggle-slider::before {
         width: 100% !important;
     }
 }
+/* Permission-gated elements stay hidden even when a rule sets display. */
+[hidden] {
+    display: none !important;
+}

@@ -32,13 +32,15 @@
             <div class="logo">Shop Admin</div>
         </div>
         <nav class="nav-links" aria-label="Main">
-            <a href="index.html" class="nav-item">Products</a>
-            <a href="categories.html" class="nav-item">Categories</a>
-            <a href="shops.html" class="nav-item">Shops</a>
-            <a href="banners.html" class="nav-item">Banners</a>
-            <a href="vouchers.html" class="nav-item">Vouchers</a>
-            <a href="faqs.html" class="nav-item">FAQs</a>
-            <a href="kyc.html" class="nav-item active" aria-current="page" data-requires-role="super_admin kyc_reviewer">KYC</a>
+            <a href="index.html" class="nav-item" data-requires-permission="products.view">Products</a>
+            <a href="categories.html" class="nav-item" data-requires-permission="categories.view">Categories</a>
+            <a href="shops.html" class="nav-item" data-requires-permission="shops.view">Shops</a>
+            <a href="banners.html" class="nav-item" data-requires-permission="banners.view">Banners</a>
+            <a href="vouchers.html" class="nav-item" data-requires-permission="vouchers.view">Vouchers</a>
+            <a href="faqs.html" class="nav-item" data-requires-permission="faqs.view">FAQs</a>
+            <a href="kyc.html" class="nav-item active" aria-current="page" data-requires-permission="kyc.view">KYC</a>
+            <a href="staff.html" class="nav-item" data-requires-permission="staff.view">Staff</a>
+            <a href="audit.html" class="nav-item" data-requires-permission="audit.view">Activity log</a>
         </nav>
     </div>
 

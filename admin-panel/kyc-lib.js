@@ -27,6 +27,11 @@
     'min',
     'max',
     'rows',
+    'placeholder',
+    'colspan',
+    'datetime',
+    'readonly',
+    'minlength',
   ]);
   const PROPERTY_PROPS = new Set(['className', 'value', 'disabled', 'hidden', 'checked', 'maxLength']);
 
@@ -278,6 +283,7 @@
       get: (path, { signal } = {}) => json('GET', path, { signal }),
       post: (path, body) => json('POST', path, { body: body === undefined ? {} : body }),
       put: (path, body) => json('PUT', path, { body: body === undefined ? {} : body }),
+      patch: (path, body) => json('PATCH', path, { body: body === undefined ? {} : body }),
       blob: async (path, { signal } = {}) => {
         const res = await send('GET', path, { signal });
         if (!res.ok) throw await failure(res);

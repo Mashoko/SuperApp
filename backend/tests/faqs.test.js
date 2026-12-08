@@ -1,6 +1,6 @@
 const request = require('supertest');
 const mongoose = require('mongoose');
-const { signAdminToken } = require('../middleware/auth.middleware');
+const { seedLegacyStaff, legacyStaffToken } = require('./helpers/staff');
 const { MongoMemoryServer } = require('mongodb-memory-server');
 
 let mongoServer;
@@ -17,7 +17,8 @@ beforeAll(async () => {
     mongoose.connection.once('open', resolve);
   });
   Faq = require('../models/faq.model');
-  authToken = signAdminToken({ _id: 'test-admin', role: 'staff', username: 'test-admin' });
+  await seedLegacyStaff([['staff', 'test-admin']]);
+  authToken = legacyStaffToken('staff', 'test-admin');
 });
 
 afterAll(async () => {

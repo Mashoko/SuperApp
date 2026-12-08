@@ -177,16 +177,8 @@
 
     <script src="config.js"></script>
     <script>
-        // KYC reviewers can't use the shop pages, so they start on the KYC page.
-        function homePage() {
-            try {
-                const user = JSON.parse(localStorage.getItem('user'));
-                if (user && user.role === 'kyc_reviewer') return 'kyc.html';
-            } catch (err) {
-                // fall through to the default page
-            }
-            return 'index.html';
-        }
+        // Start on the first page this account can use.
+        const homePage = () => Session.homePage();
 
         document.getElementById('login-form').addEventListener('submit', async (e) => {
             e.preventDefault();
