@@ -165,14 +165,18 @@
             formData.append('image', file);
 
             try {
-                const response = await fetch(`${CONFIG.API_URL}/upload`, {
+                // /api/upload is admin-only, so send the sign-in token like
+                // every other admin request (authFetch signs out on 401).
+                const response = await authFetch(`${CONFIG.API_URL}/upload`, {
                     method: 'POST',
                     body: formData
                 });
+                if (!response) return;
 
-                if (!response.ok) throw new Error('Upload failed');
-
-                const data = await response.json();
+                const data = await response.json().catch(() => ({}));
+                if (!response.ok) {
+                    throw new Error(data.message || 'Upload failed.');
+                }
 
                 // Success
                 hiddenInput.value = data.imageUrl;
@@ -181,7 +185,7 @@
                 status.style.color = 'var(--primary-color)';
             } catch (error) {
                 console.error('Error:', error);
-                status.textContent = 'Upload failed.';
+                status.textContent = error.message || 'Upload failed.';
                 status.style.color = 'var(--danger-color)';
                 hiddenInput.value = ''; // Clear on error
             }
