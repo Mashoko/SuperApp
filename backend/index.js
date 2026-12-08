@@ -507,7 +507,9 @@ app.delete('/api/banners/:id', requireAdmin(SHOP_ADMIN_ROLES), async (req, res) 
 const Voucher = require('./models/voucher.model');
 
 // Get all vouchers
-app.get('/api/vouchers', async (req, res) => {
+// Staff only: the list holds every live discount code. Customers check one code
+// at a time through POST /api/validate-voucher.
+app.get('/api/vouchers', requireAdmin(SHOP_ADMIN_ROLES), async (req, res) => {
     try {
         const vouchers = await Voucher.find().sort({ createdAt: -1 });
         res.json(vouchers);
