@@ -342,7 +342,7 @@ const sameValue = (a, b) => {
     if (typeof b === 'number') return Number(a) === b;
     return JSON.stringify(a) === JSON.stringify(b);
 };
-const PRODUCT_FIELDS = ['name', 'description', 'price', 'imageUrl', 'category', 'stock', 'discountPrice', 'isAvailable'];
+const PRODUCT_FIELDS = ['name', 'description', 'price', 'imageUrl', 'category', 'stock', 'discountPrice', 'unit', 'isAvailable'];
 
 // Creating a product. People who can approve products may publish straight away; anyone
 // else saves a draft or submits it for review, so nothing reaches the app unreviewed.
@@ -392,6 +392,11 @@ app.put('/api/products/:id', requirePermission('products.edit'), async (req, res
     const update = {};
     for (const key of PRODUCT_FIELDS) {
         if (req.body[key] !== undefined) update[key] = req.body[key];
+    }
+    // Proposed changes are stored as-is until approved, so check the unit now.
+    if (update.unit === '') update.unit = null;
+    if (update.unit != null && !Product.UNITS.includes(update.unit)) {
+        return res.status(400).json({ message: 'Choose a unit from the list.' });
     }
     let before;
     try {
@@ -676,7 +681,7 @@ async function buildCartResponse(cart) {
           category: product.category,
           stock: product.stock,
           description: product.description,
-          unit: 'kg',
+          unit: product.unit || null,
         },
         quantity: item.quantity,
         total: product.price * item.quantity,

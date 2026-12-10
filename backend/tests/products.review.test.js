@@ -336,3 +336,33 @@ describe('saving the whole form back', () => {
     expect((await edit(editor.token, product._id, { discountPrice: null })).status).toBe(403);
   });
 });
+
+describe('units', () => {
+  test('no unit is stored or guessed unless staff choose one', async () => {
+    const manager = await createStaff('shop_manager');
+    const { body: p } = await create(manager.token, { name: 'Kettle' });
+    expect(p.unit).toBeUndefined();
+    const app_ = (await request(app).get('/api/products')).body.products[0];
+    expect(app_.unit).toBeUndefined();
+  });
+
+  test('a chosen unit is saved and shown to the app', async () => {
+    const manager = await createStaff('shop_manager');
+    const { body: p } = await create(manager.token, { name: 'Potatoes', unit: 'kg' });
+    expect(p.unit).toBe('kg');
+    expect((await request(app).get('/api/products')).body.products[0].unit).toBe('kg');
+    const changed = await edit(manager.token, p._id, { unit: 'each' });
+    expect(changed.body.unit).toBe('each');
+  });
+
+  test('units outside the list are refused, including in proposals', async () => {
+    const manager = await createStaff('shop_manager');
+    const editor = await createStaff('catalogue_editor');
+    expect((await create(manager.token, { unit: 'bucket' })).status).toBe(400);
+    const live = await Product.create({ name: 'Bread', price: 2, stock: 3, status: 'published' });
+    expect((await edit(editor.token, live._id, { unit: 'bucket' })).status).toBe(400);
+    const proposed = await edit(editor.token, live._id, { unit: 'each' });
+    expect(proposed.status).toBe(202);
+    expect(proposed.body.pendingChanges).toEqual({ unit: 'each' });
+  });
+});

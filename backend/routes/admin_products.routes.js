@@ -14,7 +14,7 @@ const { loadScopedProduct } = require('../lib/product_access');
 const router = express.Router();
 const PEOPLE = ['createdBy', 'updatedBy', 'submittedBy', 'pendingBy', 'reviewedBy'];
 // Fields a proposed change may touch; anything else in pendingChanges is ignored.
-const PROPOSABLE = ['name', 'description', 'price', 'imageUrl', 'category', 'stock', 'discountPrice', 'branchId'];
+const PROPOSABLE = ['name', 'description', 'price', 'imageUrl', 'category', 'stock', 'discountPrice', 'unit', 'branchId'];
 const FIELD_PERMISSIONS = { price: 'products.price.edit', discountPrice: 'products.price.edit', stock: 'products.stock.edit' };
 
 // The admin view of a product: its review state with names instead of staff ids, and

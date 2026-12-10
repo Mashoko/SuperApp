@@ -9,7 +9,9 @@ class Product {
   final String category;
   final String imageUrl;
   final DateTime createdAt;
-  final String unit;
+  /// How the product is sold ("kg", "each", "pack"...). Null when the shop has not
+  /// set one: the app then shows no unit instead of guessing.
+  final String? unit;
   final double? discountPrice;
   final double averageRating;
   final int reviewCount;
@@ -26,7 +28,7 @@ class Product {
     this.stock = 0,
     this.category = '',
     this.imageUrl = '',
-    this.unit = 'kg',
+    this.unit,
     DateTime? createdAt,
     this.discountPrice,
     this.averageRating = 0,
@@ -67,7 +69,9 @@ class Product {
       stock: (json['stock'] != null && json['stock'] is int && json['stock'] > 0) ? json['stock'] : 100,
       category: json['category'] ?? '',
       imageUrl: json['imageUrl'] ?? json['image_url'] ?? '',
-      unit: json['unit'] ?? 'kg',
+      unit: (json['unit'] is String && (json['unit'] as String).trim().isNotEmpty)
+          ? (json['unit'] as String).trim()
+          : null,
       createdAt: json['created_at'] != null
           ? DateTime.parse(json['created_at'])
           : null,
@@ -79,5 +83,12 @@ class Product {
       verifiedSeller: json['verifiedSeller'] as bool? ?? false,
       deliveryAvailable: json['deliveryAvailable'] as bool? ?? false,
     );
+  }
+
+  /// "each", "per kg", "per pack"... or null when no unit is set.
+  String? get unitLabel {
+    final u = unit;
+    if (u == null || u.isEmpty) return null;
+    return u == 'each' ? 'each' : 'per $u';
   }
 }

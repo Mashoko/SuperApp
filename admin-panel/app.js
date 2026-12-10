@@ -42,11 +42,14 @@ const STATUS_BADGE = {
     published: ['Published', 'ops-badge-active'],
     rejected: ['Rejected', 'ops-badge-rejected'],
 };
-const FIELD_LABELS = { name: 'Name', description: 'Description', price: 'Price', discountPrice: 'Discount price', stock: 'Stock', category: 'Category', imageUrl: 'Image', branchId: 'Branch' };
+const FIELD_LABELS = { unit: 'Sold by', name: 'Name', description: 'Description', price: 'Price', discountPrice: 'Discount price', stock: 'Stock', category: 'Category', imageUrl: 'Image', branchId: 'Branch' };
+// "each" reads as "each"; anything else as "per kg", "per pack" and so on.
+const unitText = (unit) => (unit === 'each' ? 'each' : `per ${unit}`);
 const branchName = (id) => (myBranches.find(b => b.id === String(id)) || {}).name || 'Another branch';
 const showValue = (key, value) => {
     if (value === null || value === undefined || value === '') return 'None';
     if (key === 'branchId') return branchName(value);
+    if (key === 'unit') return unitText(value);
     if (key === 'imageUrl') return 'New image';
     if (key === 'price' || key === 'discountPrice') return `$${value}`;
     return String(value);
@@ -125,7 +128,7 @@ function renderProducts(products) {
             was.textContent = `$${product.discountPrice}`;
             prices.appendChild(was);
         }
-        prices.appendChild(document.createTextNode(` - Stock: ${product.stock}`));
+        prices.appendChild(document.createTextNode(`${product.unit ? ` ${unitText(product.unit)}` : ' (unit not set)'} - Stock: ${product.stock}`));
         const meta = document.createElement('p');
         meta.textContent = [product.category || 'No category', product.branchName].filter(Boolean).join(' · ');
         info.append(title, prices, meta);
@@ -271,6 +274,7 @@ productForm.addEventListener('submit', async (e) => {
         description: document.getElementById('description').value,
         stock: parseInt(document.getElementById('stock').value),
         discountPrice: document.getElementById('discountPrice').value ? parseFloat(document.getElementById('discountPrice').value) : null,
+        unit: document.getElementById('unit').value || undefined,
         isAvailable: Session.can('products.publish') ? document.getElementById('isAvailable').checked : undefined,
         branchId: document.getElementById('branchId').value || undefined,
         action
@@ -353,6 +357,7 @@ window.populateEditForm = (id) => {
     // New fields
     document.getElementById('stock').value = product.stock || 0;
     document.getElementById('discountPrice').value = product.discountPrice || '';
+    document.getElementById('unit').value = product.unit || '';
     document.getElementById('isAvailable').checked = product.isAvailable !== undefined ? product.isAvailable : true;
     fillBranchSelects(product.branchId);
 

@@ -1,5 +1,9 @@
 const mongoose = require('mongoose');
 
+// How a product is sold. Optional: products without one show no unit in the app,
+// rather than a guessed one.
+const UNITS = ['each', 'kg', 'g', 'litre', 'ml', 'pack', 'box', 'bottle', 'dozen', 'pair', 'bunch', 'metre'];
+
 const productSchema = new mongoose.Schema({
     name: {
         type: String,
@@ -28,6 +32,11 @@ const productSchema = new mongoose.Schema({
     discountPrice: {
         type: Number,
         required: false
+    },
+    unit: {
+        type: String,
+        enum: { values: UNITS, message: 'Choose a unit from the list.' },
+        required: false,
     },
     isAvailable: {
         type: Boolean,
@@ -105,6 +114,7 @@ productSchema.set('toJSON', {
 });
 
 const Product = mongoose.model('Product', productSchema);
+Product.UNITS = UNITS;
 
 // What the app may show or sell: not deleted, and published (or older than reviews).
 Product.LIVE_FILTER = { isDeleted: { $ne: true }, status: { $in: ['published', null] } };

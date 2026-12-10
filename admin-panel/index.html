@@ -88,6 +88,25 @@
                         </div>
 
                         <div class="form-group">
+                            <label for="unit">Sold by</label>
+                            <select id="unit" required>
+                                <option value="">Choose how it is sold</option>
+                                <option value="each">Each (single item)</option>
+                                <option value="kg">Per kg</option>
+                                <option value="g">Per gram</option>
+                                <option value="litre">Per litre</option>
+                                <option value="ml">Per ml</option>
+                                <option value="pack">Per pack</option>
+                                <option value="box">Per box</option>
+                                <option value="bottle">Per bottle</option>
+                                <option value="dozen">Per dozen</option>
+                                <option value="pair">Per pair</option>
+                                <option value="bunch">Per bunch</option>
+                                <option value="metre">Per metre</option>
+                            </select>
+                        </div>
+
+                        <div class="form-group">
                             <label for="branchId">Branch</label>
                             <select id="branchId" required></select>
                         </div>
@@ -169,7 +188,7 @@
     <script src="config.js"></script>
     <script src="kyc-lib.js"></script>
     <script src="ops-common.js"></script>
-    <script src="app.js?v=6"></script>
+    <script src="app.js?v=7"></script>
     <script>
         const user = JSON.parse(localStorage.getItem('user'));
         if (user) {

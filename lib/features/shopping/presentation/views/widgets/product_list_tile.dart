@@ -70,15 +70,17 @@ class ProductListTile extends StatelessWidget {
                         color: WunzaColors.premiumText,
                       ),
                 ),
-                const SizedBox(height: 4),
-                // Unit of measure
-                Text(
-                  'per ${product.unit}', 
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: WunzaColors.textSecondary,
-                        fontSize: 12,
-                      ),
-                ),
+                // Unit of measure, only when the shop set one.
+                if (product.unitLabel != null) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    product.unitLabel!,
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: WunzaColors.textSecondary,
+                          fontSize: 12,
+                        ),
+                  ),
+                ],
                 const SizedBox(height: 8),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,

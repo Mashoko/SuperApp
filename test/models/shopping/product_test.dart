@@ -42,4 +42,25 @@ void main() {
       expect(product.deliveryAvailable, false);
     });
   });
+
+  group('Product unit', () {
+    Map<String, dynamic> json(Object? unit) =>
+        {'_id': 'p1', 'name': 'Kettle', 'price': 20, if (unit != null) 'unit': unit};
+
+    test('no unit from the server means no unit, not kg', () {
+      final p = Product.fromJson(json(null));
+      expect(p.unit, isNull);
+      expect(p.unitLabel, isNull);
+    });
+
+    test('blank unit is treated as none', () {
+      expect(Product.fromJson(json('  ')).unitLabel, isNull);
+    });
+
+    test('kg reads "per kg", each reads "each"', () {
+      expect(Product.fromJson(json('kg')).unitLabel, 'per kg');
+      expect(Product.fromJson(json('pack')).unitLabel, 'per pack');
+      expect(Product.fromJson(json('each')).unitLabel, 'each');
+    });
+  });
 }
