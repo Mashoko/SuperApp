@@ -1,6 +1,7 @@
 const crypto = require('crypto');
 const Payment = require('../models/payment.model');
 const Order = require('../models/order.model');
+const { orderBranchId } = require('../lib/order_branch');
 const Cart = require('../models/cart.model');
 const Voucher = require('../models/voucher.model');
 const client = require('./paynow.client');
@@ -82,6 +83,7 @@ const finish = (payment, status, failureReason, source, note) =>
 // Every step is safe to repeat, so the job can finish a payment interrupted half way.
 const fulfil = async (payment) => {
   const orderId = `order_${payment.reference}`;
+  const branchId = await orderBranchId(payment.items);
   await Order.updateOne(
     { order_id: orderId },
     {
@@ -97,6 +99,7 @@ const fulfil = async (payment) => {
         discount_code: payment.discount_code || null,
         discount_amount: payment.discount_amount || 0,
         status: 'confirmed',
+        branchId,
       },
     },
     { upsert: true }

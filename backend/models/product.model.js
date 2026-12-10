@@ -59,6 +59,12 @@ const productSchema = new mongoose.Schema({
         type: Boolean,
         default: false
     },
+    // Branch that owns the product. Missing means the head office.
+    branchId: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'Shop',
+        index: true,
+    },
     isDeleted: {
         type: Boolean,
         default: false

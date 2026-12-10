@@ -24,6 +24,8 @@ const orderSchema = new mongoose.Schema(
     total_amount: { type: Number, required: true },
     discount_code: { type: String, default: null },
     discount_amount: { type: Number, default: 0 },
+    // Branch that fulfils the order. Missing means the head office.
+    branchId: { type: mongoose.Schema.Types.ObjectId, ref: 'Shop', index: true },
   },
   { timestamps: true }
 );

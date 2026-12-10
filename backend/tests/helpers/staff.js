@@ -27,7 +27,9 @@ const legacyStaffToken = (role, username = `${role}_1`) => {
 };
 
 let seq = 0;
-// A new-style account with the given roles. Returns { user, token }.
+// A new-style account with the given roles. Returns { user, token }. Accounts see every
+// branch unless the test passes allBranches: false and assignedBranches (as migrated
+// pre-branch staff do).
 const createStaff = async (roles, extra = {}) => {
   const User = require('../../models/user.model');
   seq += 1;
@@ -36,6 +38,7 @@ const createStaff = async (roles, extra = {}) => {
     password: 'test-password-123',
     roles: Array.isArray(roles) ? roles : [roles],
     status: 'active',
+    allBranches: true,
     ...extra,
   });
   return { user, token: signAdminToken(user) };

@@ -29,16 +29,6 @@ const PERMISSION_GROUPS = [
     ],
   },
   {
-    key: 'shops',
-    label: 'Shops',
-    permissions: [
-      ['shops.view', 'View shops'],
-      ['shops.create', 'Create shops'],
-      ['shops.edit', 'Edit shops'],
-      ['shops.delete', 'Delete shops'],
-    ],
-  },
-  {
     key: 'banners',
     label: 'Banners',
     permissions: [

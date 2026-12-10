@@ -21,7 +21,6 @@ const ROLE_DEFINITIONS = [
     permissions: [
       ...group('products'),
       ...group('categories'),
-      ...group('shops'),
       ...group('banners'),
       ...group('vouchers'),
       ...group('faqs'),
@@ -30,6 +29,7 @@ const ROLE_DEFINITIONS = [
       ...group('inventory'),
       'staff.view',
       'branches.view',
+      'branches.edit',
       ...group('reports'),
       'audit.view',
     ],
@@ -52,7 +52,7 @@ const ROLE_DEFINITIONS = [
     key: 'orders_fulfilment',
     name: 'Orders and fulfilment',
     description: 'Moves orders through fulfilment. Cannot cancel or refund.',
-    permissions: ['orders.view', 'orders.status.update', 'products.view', 'shops.view', 'branches.view'],
+    permissions: ['orders.view', 'orders.status.update', 'products.view', 'branches.view'],
   },
   {
     key: 'marketing',

@@ -34,7 +34,7 @@
         <nav class="nav-links" aria-label="Main">
             <a href="index.html" class="nav-item active" aria-current="page" data-requires-permission="products.view">Products</a>
             <a href="categories.html" class="nav-item" data-requires-permission="categories.view">Categories</a>
-            <a href="shops.html" class="nav-item" data-requires-permission="shops.view">Shops</a>
+            <a href="branches.html" class="nav-item" data-requires-permission="branches.view">Branches</a>
             <a href="banners.html" class="nav-item" data-requires-permission="banners.view">Banners</a>
             <a href="vouchers.html" class="nav-item" data-requires-permission="vouchers.view">Vouchers</a>
             <a href="faqs.html" class="nav-item" data-requires-permission="faqs.view">FAQs</a>
@@ -83,6 +83,11 @@
                         <div class="form-group">
                             <label for="stock">Stock Quantity</label>
                             <input type="number" id="stock" value="0" required>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="branchId">Branch</label>
+                            <select id="branchId" required></select>
                         </div>
 
                         <!-- Media Group -->
@@ -137,7 +142,12 @@
             <div class="card">
                 <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
                     <h2 style="margin: 0;">Current Products</h2>
-                    <input type="text" id="searchInput" placeholder="Search products..." style="width: 250px;">
+                    <div style="display: flex; gap: 12px; flex-wrap: wrap;">
+                        <select id="branchFilter" aria-label="Show products from" style="width: 200px;">
+                            <option value="">All my branches</option>
+                        </select>
+                        <input type="text" id="searchInput" placeholder="Search products..." style="width: 250px;">
+                    </div>
                 </div>
                 <div id="productList"></div>
             </div>
@@ -145,7 +155,7 @@
     </div>
 
     <script src="config.js"></script>
-    <script src="app.js?v=4"></script>
+    <script src="app.js?v=5"></script>
     <script>
         const user = JSON.parse(localStorage.getItem('user'));
         if (user) {

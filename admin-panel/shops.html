@@ -4,91 +4,13 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Shops - Admin</title>
-    <link rel="stylesheet" href="style.css">
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <script>
-        // Signed out: hide the page while going to the sign-in page. Signed in: show it at once,
-        // so moving between sections doesn't flash a blank page.
-        if (!localStorage.getItem('token')) {
-            document.documentElement.style.visibility = 'hidden';
-            window.location.replace('login.html');
-        }
-        window.logout = () => {
-            localStorage.removeItem('token');
-            localStorage.removeItem('user');
-            window.location.href = 'login.html';
-        };
-    </script>
+    <title>Branches - Admin</title>
+    <meta http-equiv="refresh" content="0; url=branches.html">
+    <script>window.location.replace('branches.html');</script>
 </head>
 
 <body>
-    <div class="sidebar">
-        <div class="sidebar-header">
-            <div class="logo">🛒 Shop Admin</div>
-        </div>
-        <nav class="nav-links" aria-label="Main">
-            <a href="index.html" class="nav-item" data-requires-permission="products.view">Products</a>
-            <a href="categories.html" class="nav-item" data-requires-permission="categories.view">Categories</a>
-            <a href="shops.html" class="nav-item active" aria-current="page" data-requires-permission="shops.view">Shops</a>
-            <a href="banners.html" class="nav-item" data-requires-permission="banners.view">Banners</a>
-            <a href="vouchers.html" class="nav-item" data-requires-permission="vouchers.view">Vouchers</a>
-            <a href="faqs.html" class="nav-item" data-requires-permission="faqs.view">FAQs</a>
-            <a href="kyc.html" class="nav-item" data-requires-permission="kyc.view">KYC</a>
-            <a href="staff.html" class="nav-item" data-requires-permission="staff.view">Staff</a>
-            <a href="audit.html" class="nav-item" data-requires-permission="audit.view">Activity log</a>
-        </nav>
-    </div>
-
-    <div class="main-content">
-        <div class="top-bar">
-            <button class="mobile-menu-btn" onclick="toggleSidebar()">☰</button>
-            <div class="user-info" id="userInfo"></div>
-            <button onclick="logout()" class="logout-btn">Log out</button>
-        </div>
-
-        <div class="content-wrapper">
-            <div class="card">
-                <h2>Add New Shop</h2>
-                <form id="shopForm">
-                    <div class="form-grid">
-                        <div class="form-group">
-                            <label for="name">Shop Name</label>
-                            <input type="text" id="name" required>
-                        </div>
-                        <div class="form-group">
-                            <label for="location">Location</label>
-                            <input type="text" id="location" required>
-                        </div>
-                        <div class="form-group full-width">
-                            <label for="manager">Manager Name (Optional)</label>
-                            <input type="text" id="manager">
-                        </div>
-                        <div class="form-group full-width" style="text-align: right;">
-                            <button type="button" class="btn btn-secondary" id="cancelEdit"
-                                style="display:none;">Cancel</button>
-                            <button type="submit" class="btn" id="submitBtn">Add Shop</button>
-                        </div>
-                    </div>
-                </form>
-            </div>
-
-            <div class="card">
-                <h2>Existing Shops</h2>
-                <div id="shopList"></div>
-            </div>
-        </div>
-    </div>
-
-    <script src="config.js"></script>
-    <script src="shops.js"></script>
-    <script>
-        const user = JSON.parse(localStorage.getItem('user'));
-        if (user) {
-            const initial = user.username.charAt(0).toUpperCase();
-            document.getElementById('userInfo').innerHTML = `<div class="avatar">${initial}</div><span>${user.username}</span>`;
-        }
-    </script>
+    <p>Shops are now called branches. <a href="branches.html">Go to Branches</a>.</p>
 </body>
 
 </html>

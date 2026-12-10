@@ -1,3 +1,4 @@
+const { branchScope } = require('../rbac/branch_scope');
 const jwt = require('jsonwebtoken');
 
 // Bearer header only. No cookie auth: there is no cookie-parser, and cookies would need CSRF protection.
@@ -71,6 +72,7 @@ const authenticateStaff = async (req, res, next) => {
         username: staff.username,
         roles,
         permissions: permissionsForRoles(roles),
+        branchScope: branchScope(staff, roles),
     };
     next();
 };

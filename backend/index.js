@@ -146,6 +146,8 @@ const User = require('./models/user.model');
 const Category = require('./models/category.model');
 const Faq = require('./models/faq.model');
 const Shop = require('./models/shop.model');
+const { inScope, branchOf } = require('./rbac/branch_scope');
+const { orderBranchId } = require('./lib/order_branch');
 const bcrypt = require('bcryptjs');
 
 // Auth Routes
@@ -155,6 +157,8 @@ app.use('/api/notifications', require('./kyc/routes/notifications.routes'));
 app.use('/api/admin/kyc', require('./kyc/routes/kyc_admin.routes'));
 const { adminStaffRouter, publicStaffAuthRouter } = require('./routes/staff.routes');
 app.use('/api/admin/audit', require('./routes/audit.routes'));
+app.use('/api/admin/branches', require('./routes/branches.routes'));
+app.use('/api/admin/products', require('./routes/admin_products.routes'));
 app.use('/api/admin', adminStaffRouter);
 app.use('/api/auth', publicStaffAuthRouter);
 app.use('/api/payments', require('./routes/payments.routes'));
@@ -330,6 +334,44 @@ const PRODUCT_FIELD_PERMISSIONS = {
 };
 const PRODUCT_FIELDS = ['name', 'description', 'price', 'imageUrl', 'category', 'stock', 'discountPrice', 'isAvailable'];
 
+// Picks and checks the branch for a product write. Returns { branch } or { status, message }.
+// A missing choice means the head office for all-branch staff, or the only branch of
+// someone assigned to one.
+const pickProductBranch = async (req, requested) => {
+    const scope = req.user.branchScope;
+    let id = requested;
+    if (id === undefined || id === null || id === '') {
+        if (scope.all) return { branch: await Shop.headOffice() };
+        if (scope.ids.size === 1) id = [...scope.ids][0];
+        else return { status: 400, message: scope.ids.size ? 'Choose a branch for this product.' : 'You are not assigned to a branch. Ask the shop owner to assign you.' };
+    }
+    if (!mongoose.isValidObjectId(id)) return { status: 400, message: 'Choose a valid branch.' };
+    const branch = await Shop.findById(id);
+    if (!branch || !inScope(scope, branch._id)) return { status: 403, message: 'You can only add products to your own branches.' };
+    if (branch.isAvailable === false) return { status: 409, message: 'That branch is inactive. Choose an active branch.' };
+    return { branch };
+};
+
+// Loads a product the signed-in staff member may change (404 for out-of-scope ones).
+const loadScopedProduct = async (req, res, { lean = false } = {}) => {
+    if (!mongoose.isValidObjectId(req.params.id)) {
+        res.status(404).json({ message: 'Product not found' });
+        return null;
+    }
+    const query = Product.findById(req.params.id);
+    const product = lean ? await query.lean() : await query;
+    if (!product) {
+        res.status(404).json({ message: 'Product not found' });
+        return null;
+    }
+    const headOffice = await Shop.headOffice();
+    if (!inScope(req.user.branchScope, branchOf(product, headOffice._id))) {
+        res.status(404).json({ message: 'Product not found' });
+        return null;
+    }
+    return product;
+};
+
 // A new product needs its first price and stock. Setting them is allowed with
 // products.create; changing them later needs the price or stock permission.
 app.post('/api/products', requirePermission('products.create'), async (req, res) => {
@@ -342,17 +384,19 @@ app.post('/api/products', requirePermission('products.create'), async (req, res)
     }
     let newProduct;
     try {
+        const picked = await pickProductBranch(req, req.body.branchId);
+        if (!picked.branch) return res.status(picked.status).json({ message: picked.message });
+        fields.branchId = picked.branch._id;
         newProduct = await new Product(fields).save();
     } catch (err) {
         return res.status(400).json({ message: err.message });
     }
-    if (!(await audited(req, res, { action: 'PRODUCT_CREATED', resourceType: 'product', resourceId: newProduct._id, after: newProduct }))) return;
+    if (!(await audited(req, res, { action: 'PRODUCT_CREATED', resourceType: 'product', resourceId: newProduct._id, branchId: newProduct.branchId, after: newProduct }))) return;
     res.status(201).json(newProduct);
 });
 
 // Update a product
 app.put('/api/products/:id', requirePermission('products.edit'), async (req, res) => {
-    if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ message: 'Product not found' });
     const update = {};
     for (const key of PRODUCT_FIELDS) {
         if (req.body[key] !== undefined) update[key] = req.body[key];
@@ -360,8 +404,18 @@ app.put('/api/products/:id', requirePermission('products.edit'), async (req, res
     let before;
     let updatedProduct;
     try {
-        before = await Product.findById(req.params.id).lean();
-        if (!before) return res.status(404).json({ message: 'Product not found' });
+        before = await loadScopedProduct(req, res, { lean: true });
+        if (!before) return;
+
+        // Moving a product to another branch: the target must be in scope and active.
+        if (req.body.branchId !== undefined && req.body.branchId !== null && req.body.branchId !== '') {
+            const headOffice = await Shop.headOffice();
+            if (String(req.body.branchId) !== branchOf(before, headOffice._id)) {
+                const picked = await pickProductBranch(req, req.body.branchId);
+                if (!picked.branch) return res.status(picked.status).json({ message: picked.message });
+                update.branchId = picked.branch._id;
+            }
+        }
 
         // Only fields that actually change need their permission: the panel
         // sends the whole form back on every save.
@@ -384,21 +438,22 @@ app.put('/api/products/:id', requirePermission('products.edit'), async (req, res
     let action = 'PRODUCT_UPDATED';
     if (changed.length && changed.every((k) => k === 'price' || k === 'discountPrice')) action = 'PRODUCT_PRICE_UPDATED';
     else if (changed.length && changed.every((k) => k === 'stock')) action = 'PRODUCT_STOCK_UPDATED';
-    if (changed.length && !(await audited(req, res, { action, resourceType: 'product', resourceId: updatedProduct._id, ...changes }))) return;
+    if (changed.length && changed.every((k) => k === 'branchId')) action = 'PRODUCT_BRANCH_CHANGED';
+    if (changed.length && !(await audited(req, res, { action, resourceType: 'product', resourceId: updatedProduct._id, branchId: updatedProduct.branchId, ...changes }))) return;
     res.json(updatedProduct);
 });
 
 // Soft Delete a product
 app.delete('/api/products/:id', requirePermission('products.delete'), async (req, res) => {
-    if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ message: 'Product not found' });
     let product;
     try {
-        product = await Product.findByIdAndUpdate(req.params.id, { isDeleted: true }, { new: false });
+        product = await loadScopedProduct(req, res, { lean: true });
+        if (!product) return;
+        await Product.updateOne({ _id: product._id }, { isDeleted: true });
     } catch (err) {
         return res.status(500).json({ message: err.message });
     }
-    if (!product) return res.status(404).json({ message: 'Product not found' });
-    if (!(await audited(req, res, { action: 'PRODUCT_DELETED', resourceType: 'product', resourceId: product._id, before: { name: product.name, price: product.price, stock: product.stock } }))) return;
+    if (!(await audited(req, res, { action: 'PRODUCT_DELETED', resourceType: 'product', resourceId: product._id, branchId: product.branchId, before: { name: product.name, price: product.price, stock: product.stock } }))) return;
     res.json({ message: 'Product deleted' });
 });
 
@@ -450,21 +505,16 @@ mountCrudRoutes(app, {
     deletedMessage: 'FAQ category deleted',
 });
 
-// --- Shop Routes ---
-// Get all shops
+// --- Branch Routes ---
+// Public list kept for older clients: active branches with public fields only. Staff
+// manage branches through /api/admin/branches (routes/branches.routes.js).
 app.get('/api/shops', async (req, res) => {
     try {
-        const shops = await Shop.find();
+        const shops = await Shop.find({ isAvailable: { $ne: false } }).select('name location isAvailable isHeadOffice createdAt updatedAt').sort({ isHeadOffice: -1, name: 1 });
         res.json(shops);
     } catch (err) {
         res.status(500).json({ message: err.message });
     }
-});
-
-mountCrudRoutes(app, {
-    path: '/api/shops', Model: Shop, resourceType: 'shop', action: 'SHOP',
-    perms: { create: 'shops.create', edit: 'shops.edit', delete: 'shops.delete' },
-    deletedMessage: 'Shop deleted',
 });
 
 // --- Banner Routes ---
@@ -727,6 +777,7 @@ app.post('/api/orders', resolveUser({ field: 'userId' }), requireKycAccess, asyn
       discount_code: priced.discountCode,
       discount_amount: priced.discountAmount,
       status: 'pending',
+      branchId: await orderBranchId(priced.items),
     });
 
     res.status(201).json(order);
@@ -760,13 +811,15 @@ app.patch('/api/orders/:id/status', requirePermission('orders.status.update'), a
   let before;
   let order;
   try {
-    before = await Order.findById(req.params.id).select('status').lean();
+    before = await Order.findById(req.params.id).select('status branchId').lean();
     if (!before) return res.status(404).json({ message: 'Order not found' });
+    const headOffice = await Shop.headOffice();
+    if (!inScope(req.user.branchScope, branchOf(before, headOffice._id))) return res.status(404).json({ message: 'Order not found' });
     order = await Order.findByIdAndUpdate(req.params.id, { status }, { new: true });
   } catch (err) {
     return res.status(500).json({ message: err.message });
   }
-  if (!(await audited(req, res, { action: 'ORDER_STATUS_CHANGED', resourceType: 'order', resourceId: order._id, before: { status: before.status }, after: { status: order.status } }))) return;
+  if (!(await audited(req, res, { action: 'ORDER_STATUS_CHANGED', resourceType: 'order', resourceId: order._id, branchId: order.branchId, before: { status: before.status }, after: { status: order.status } }))) return;
   res.json(order);
 });
 

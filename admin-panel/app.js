@@ -35,33 +35,80 @@ async function authFetch(url, options = {}) {
 // function fetchProducts defined below due to hoisting preference or re-definition
 // We will replace the original function completely.
 
-// Render products to the list
+// Render products to the list. Built with DOM nodes, so names and categories that staff
+// typed are shown as text, never as HTML.
 function renderProducts(products) {
-    productList.innerHTML = '';
-    products.forEach(product => {
-        const div = document.createElement('div');
-        div.className = 'product-item';
-        div.innerHTML = `
-            <div class="product-info">
-                <h3>${product.name} ${product.isAvailable ? '' : '(Unavailable)'}</h3>
-                <p>
-                    $${product.price} 
-                    ${product.discountPrice ? `<span style="text-decoration: line-through; color: #999;">$${product.discountPrice}</span>` : ''} 
-                    - Stock: ${product.stock}
-                </p>
-                <p>${product.category || 'No Category'}</p>
-            </div>
-            <div>
-                <button class="btn-edit" onclick="populateEditForm('${product._id}')">Edit</button>
-                <button class="delete-btn" onclick="deleteProduct('${product._id}')">Delete</button>
-            </div>
-        `;
-        productList.appendChild(div);
-    });
-
+    productList.replaceChildren();
     if (products.length === 0) {
-        productList.innerHTML = '<p>No products found.</p>';
+        const empty = document.createElement('p');
+        empty.textContent = allProducts.length ? 'No products match.' : 'No products yet.';
+        productList.appendChild(empty);
+        return;
     }
+    products.forEach(product => {
+        const row = document.createElement('div');
+        row.className = 'product-item';
+
+        const info = document.createElement('div');
+        info.className = 'product-info';
+        const title = document.createElement('h3');
+        title.textContent = product.name + (product.isAvailable ? '' : ' (Hidden)');
+        const prices = document.createElement('p');
+        prices.textContent = `$${product.price}`;
+        if (product.discountPrice) {
+            const was = document.createElement('span');
+            was.style.cssText = 'text-decoration: line-through; color: #64748b; margin-left: 6px;';
+            was.textContent = `$${product.discountPrice}`;
+            prices.appendChild(was);
+        }
+        prices.appendChild(document.createTextNode(` - Stock: ${product.stock}`));
+        const meta = document.createElement('p');
+        meta.textContent = [product.category || 'No category', product.branchName].filter(Boolean).join(' · ');
+        info.append(title, prices, meta);
+
+        const actions = document.createElement('div');
+        if (Session.can('products.edit')) {
+            const edit = document.createElement('button');
+            edit.className = 'btn-edit';
+            edit.textContent = 'Edit';
+            edit.addEventListener('click', () => populateEditForm(product._id));
+            actions.appendChild(edit);
+        }
+        if (Session.can('products.delete')) {
+            const del = document.createElement('button');
+            del.className = 'delete-btn';
+            del.textContent = 'Delete';
+            del.addEventListener('click', () => deleteProduct(product._id));
+            actions.appendChild(del);
+        }
+        row.append(info, actions);
+        productList.appendChild(row);
+    });
+}
+
+// Branches this person can use, from the admin product list.
+let myBranches = [];
+function fillBranchSelects(currentId) {
+    const select = document.getElementById('branchId');
+    const filter = document.getElementById('branchFilter');
+    const chosen = currentId || select.value;
+    select.replaceChildren();
+    myBranches
+        .filter(b => b.isActive || b.id === currentId)
+        .forEach(b => {
+            const option = document.createElement('option');
+            option.value = b.id;
+            option.textContent = b.isActive ? b.name : `${b.name} (inactive)`;
+            select.appendChild(option);
+        });
+    if (chosen && [...select.options].some(o => o.value === chosen)) select.value = chosen;
+
+    const filtered = filter.value;
+    filter.replaceChildren(new Option('All my branches', ''));
+    myBranches.forEach(b => filter.appendChild(new Option(b.name, b.id)));
+    filter.value = filtered;
+    // One branch: nothing to choose.
+    filter.style.display = myBranches.length > 1 ? '' : 'none';
 }
 
 // Add new product
@@ -77,7 +124,8 @@ productForm.addEventListener('submit', async (e) => {
         description: document.getElementById('description').value,
         stock: parseInt(document.getElementById('stock').value),
         discountPrice: document.getElementById('discountPrice').value ? parseFloat(document.getElementById('discountPrice').value) : null,
-        isAvailable: document.getElementById('isAvailable').checked
+        isAvailable: document.getElementById('isAvailable').checked,
+        branchId: document.getElementById('branchId').value || undefined
     };
 
     try {
@@ -126,10 +174,14 @@ window.populateEditForm = (id) => {
 let allProducts = [];
 async function fetchProducts() {
     try {
-        const response = await authFetch(API_URL);
+        const response = await authFetch(`${CONFIG.API_URL}/admin/products?limit=200`);
+        if (!response) return;
         const data = await response.json();
+        if (!response.ok) throw new Error(data.message || 'Could not load products');
         allProducts = data.products || [];
-        renderProducts(allProducts);
+        myBranches = data.branches || [];
+        fillBranchSelects(editingProductId ? (allProducts.find(p => p._id === editingProductId) || {}).branchId : null);
+        applyFilters();
     } catch (error) {
         console.error('Error fetching products:', error);
         productList.innerHTML = '<p>Error loading products.</p>';
@@ -150,11 +202,16 @@ window.populateEditForm = (id) => {
     document.getElementById('stock').value = product.stock || 0;
     document.getElementById('discountPrice').value = product.discountPrice || '';
     document.getElementById('isAvailable').checked = product.isAvailable !== undefined ? product.isAvailable : true;
+    fillBranchSelects(product.branchId);
 
     // Update Image Preview
     const previewBox = document.getElementById('previewBox');
     if (product.imageUrl) {
-        previewBox.innerHTML = `<img src="${product.imageUrl}" onerror="this.onerror=null;this.parentElement.innerHTML='❌';">`;
+        const img = document.createElement('img');
+        img.src = product.imageUrl;
+        img.alt = '';
+        img.onerror = () => { previewBox.textContent = 'Image not found'; };
+        previewBox.replaceChildren(img);
     } else {
         previewBox.innerHTML = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M21 19V5C21 3.9 20.1 3 19 3H5C3.9 3 3 3.9 3 5V19C3 20.1 3.9 21 5 21H19C20.1 21 21 20.1 21 19ZM8.5 13.5L11 16.51L14.5 12L19 18H5L8.5 13.5Z" fill="currentColor"/></svg>`;
     }
@@ -231,15 +288,18 @@ async function loadCategories() {
     }
 }
 
-// Search Functionality
-document.getElementById('searchInput').addEventListener('input', (e) => {
-    const searchTerm = e.target.value.toLowerCase();
-    const filteredProducts = allProducts.filter(product =>
-        product.name.toLowerCase().includes(searchTerm) ||
-        (product.category && product.category.toLowerCase().includes(searchTerm))
-    );
-    renderProducts(filteredProducts);
-});
+// Search and branch filter
+function applyFilters() {
+    const searchTerm = document.getElementById('searchInput').value.toLowerCase();
+    const branch = document.getElementById('branchFilter').value;
+    renderProducts(allProducts.filter(product =>
+        (!branch || product.branchId === branch) &&
+        (product.name.toLowerCase().includes(searchTerm) ||
+            (product.category && product.category.toLowerCase().includes(searchTerm)))
+    ));
+}
+document.getElementById('searchInput').addEventListener('input', applyFilters);
+document.getElementById('branchFilter').addEventListener('change', applyFilters);
 
 // Initial load
 loadCategories();

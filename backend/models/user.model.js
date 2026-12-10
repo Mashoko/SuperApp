@@ -33,8 +33,9 @@ const userSchema = new mongoose.Schema({
     },
 
     status: { type: String, enum: STAFF_STATUSES, default: 'active' },
-    // Branch access is enforced from phase 3 (branches). Empty = no branch limits yet.
+    // Branches this person works in. Owners, and accounts with allBranches, see every branch.
     assignedBranches: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Shop' }],
+    allBranches: { type: Boolean, default: false },
 
     // Bumped to sign the account out everywhere (disable, role change, password set).
     tokenVersion: { type: Number, default: 0 },

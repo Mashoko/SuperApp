@@ -7,6 +7,8 @@ const { authLimiter } = require('../middleware/rate_limits');
 const { audited, AuditLog } = require('../audit/audit');
 const { ROLES, ROLE_KEYS, OWNER_ROLE, LEGACY_ROLE_MAP, effectiveRoles, permissionsForRoles } = require('../rbac/roles');
 const { PERMISSION_GROUPS } = require('../rbac/permissions');
+const Shop = require('../models/shop.model');
+const { inScope } = require('../rbac/branch_scope');
 
 const INVITE_TTL_MS = 72 * 60 * 60 * 1000;
 const RESET_TTL_MS = 24 * 60 * 60 * 1000;
@@ -26,10 +28,29 @@ const staffDto = (u) => ({
   roles: effectiveRoles(u),
   status: u.status || 'active',
   assignedBranches: (u.assignedBranches || []).map(String),
+  allBranches: !!u.allBranches,
   lastLoginAt: u.lastLoginAt || null,
   createdAt: u.createdAt || null,
   disabledAt: u.disabledAt || null,
 });
+
+// Checks a branch assignment. The actor needs branches.assign_staff, may only hand out
+// branches they can see, and may only grant "all branches" if they have it themselves.
+// Returns { allBranches, ids } or { status, message }.
+const checkBranches = async (req, { allBranches, branchIds }) => {
+  const scope = req.user.branchScope;
+  const all = allBranches === true;
+  const ids = Array.isArray(branchIds) ? [...new Set(branchIds.map(String))] : [];
+  if (branchIds !== undefined && !Array.isArray(branchIds)) return { status: 400, message: 'branchIds must be a list.' };
+  if (!req.user.permissions.has('branches.assign_staff')) return { status: 403, message: 'You do not have permission to assign branches.' };
+  if (all && !scope.all) return { status: 403, message: 'Only someone with access to every branch can grant it.' };
+  if (ids.length > 100) return { status: 400, message: 'Too many branches.' };
+  if (ids.some((id) => !mongoose.isValidObjectId(id))) return { status: 400, message: 'Choose valid branches.' };
+  const found = ids.length ? await Shop.find({ _id: { $in: ids } }).select('_id').lean() : [];
+  if (found.length !== ids.length) return { status: 400, message: 'One of those branches does not exist.' };
+  if (ids.some((id) => !inScope(scope, id))) return { status: 403, message: 'You can only assign branches you work in.' };
+  return { allBranches: all, ids: all ? [] : ids };
+};
 
 const isSubset = (perms, of) => [...perms].every((p) => of.has(p));
 
@@ -94,7 +115,7 @@ const admin = express.Router();
 // Who am I, and what may I do. The panel builds its menu from this.
 admin.get('/me', authenticateStaff, (req, res) => {
   res.set('Cache-Control', 'no-store');
-  res.json({ ...staffDto(req.staff), permissions: [...req.user.permissions].sort() });
+  res.json({ ...staffDto(req.staff), permissions: [...req.user.permissions].sort(), branchScope: { all: req.user.branchScope.all, ids: [...req.user.branchScope.ids] } });
 });
 
 // The role matrix and permission list, for the Staff page.
@@ -182,7 +203,16 @@ admin.post(
       return res.status(409).json({ message: 'Another staff account already uses that email.' });
     }
 
+    let branches = { allBranches: false, ids: [] };
+    const { allBranches, branchIds } = req.body || {};
+    if (allBranches === true || (Array.isArray(branchIds) && branchIds.length)) {
+      branches = await checkBranches(req, { allBranches, branchIds });
+      if (branches.status) return res.status(branches.status).json({ message: branches.message });
+    }
+
     const user = new User({
+      allBranches: branches.allBranches,
+      assignedBranches: branches.ids,
       username: username.trim(),
       name: typeof name === 'string' ? name.trim().slice(0, 120) || undefined : undefined,
       email: email ? email.trim().toLowerCase() : undefined,
@@ -299,6 +329,28 @@ admin.post(
     const updated = await User.findById(target._id);
     if (!(await audited(req, res, { action: 'STAFF_ENABLED', resourceType: 'staff', resourceId: target._id, before: { status: 'disabled' }, after: { status } }))) return;
     res.json(staffDto(updated));
+  })
+);
+
+admin.put(
+  '/staff/:id/branches',
+  requirePermission('branches.assign_staff'),
+  wrap(async (req, res) => {
+    const target = await loadTarget(req, res);
+    if (!target) return;
+    if (isSelf(req, target)) return res.status(403).json({ message: 'You cannot change your own branches.' });
+    if (!canManage(req.user.permissions, target)) {
+      return res.status(403).json({ message: 'You cannot change the branches of someone with more access than you.' });
+    }
+    const checked = await checkBranches(req, req.body || {});
+    if (checked.status) return res.status(checked.status).json({ message: checked.message });
+    const before = { allBranches: !!target.allBranches, assignedBranches: (target.assignedBranches || []).map(String) };
+    target.allBranches = checked.allBranches;
+    target.assignedBranches = checked.ids;
+    await target.save();
+    const after = { allBranches: !!target.allBranches, assignedBranches: target.assignedBranches.map(String) };
+    if (!(await audited(req, res, { action: 'STAFF_BRANCHES_CHANGED', resourceType: 'staff', resourceId: target._id, before, after }))) return;
+    res.json(staffDto(target));
   })
 );
 

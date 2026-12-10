@@ -54,7 +54,7 @@ window.Session = (() => {
     const PAGES = [
         ['index.html', 'products.view'],
         ['categories.html', 'categories.view'],
-        ['shops.html', 'shops.view'],
+        ['branches.html', 'branches.view'],
         ['banners.html', 'banners.view'],
         ['vouchers.html', 'vouchers.view'],
         ['faqs.html', 'faqs.view'],

@@ -14,6 +14,19 @@
 
   const state = { q: '', status: '', role: '', page: 1 };
   let roleInfo = { roles: [], byKey: new Map() };
+  // Branches the signed-in person can see (empty without branches.view).
+  let branchList = [];
+  let myAllBranches = false;
+  const branchName = (id) => {
+    const b = branchList.find((x) => x.id === id);
+    return b ? b.name : 'A branch you cannot see';
+  };
+  const isOwnerAccount = (staff) => (staff.roles || []).includes('owner');
+  const branchSummary = (staff) => {
+    if (isOwnerAccount(staff) || staff.allBranches) return 'All branches';
+    if (!staff.assignedBranches || !staff.assignedBranches.length) return 'None yet';
+    return staff.assignedBranches.map(branchName).join(', ');
+  };
   let listController = null;
 
   const myId = () => {
@@ -249,6 +262,37 @@
     return { node: fieldset, value: () => inputs.filter((i) => i.checked).map((i) => i.value) };
   };
 
+  // "All branches" plus a checkbox per branch. Only branches the signed-in person can see
+  // are offered; "All branches" only if they have it themselves.
+  const branchPicker = ({ allBranches, ids }, idPrefix) => {
+    const all = el('input', { type: 'checkbox', id: `${idPrefix}-all`, checked: !!allBranches, disabled: !myAllBranches });
+    const boxes = branchList.map((b) =>
+      el('input', { type: 'checkbox', id: `${idPrefix}-${b.id}`, value: b.id, checked: (ids || []).includes(b.id) })
+    );
+    const sync = () => boxes.forEach((box) => { box.disabled = all.checked; });
+    all.addEventListener('change', sync);
+    sync();
+    const option = (input, label, desc, locked) =>
+      el(
+        'label',
+        { className: locked ? 'ops-role-option is-locked' : 'ops-role-option', for: input.id },
+        input,
+        el('span', { className: 'ops-role-name' }, label),
+        desc ? el('span', { className: 'ops-role-desc' }, desc) : null
+      );
+    const node = el(
+      'fieldset',
+      { className: 'ops-role-list' },
+      el('legend', { className: 'ops-label' }, 'Branches'),
+      option(all, 'All branches', myAllBranches ? 'Includes branches added later.' : 'Only someone with every branch can grant this.', !myAllBranches),
+      branchList.map((b, i) => option(boxes[i], b.name, [b.isHeadOffice ? 'Head office' : null, b.isActive ? null : 'Inactive', b.location].filter(Boolean).join(' · '), false))
+    );
+    return {
+      node,
+      value: () => ({ allBranches: all.checked, branchIds: all.checked ? [] : boxes.filter((b) => b.checked).map((b) => b.value) }),
+    };
+  };
+
   const busy = (button, text) => {
     const original = button.textContent;
     button.disabled = true;
@@ -314,6 +358,9 @@
     const name = el('input', { className: 'ops-input', id: 'newName', autocomplete: 'off', maxLength: 120 });
     const email = el('input', { className: 'ops-input', id: 'newEmail', type: 'email', autocomplete: 'off', inputmode: 'email', maxLength: 200 });
     const picker = rolePicker([], 'newRole');
+    const canAssignBranches = can('branches.assign_staff') && branchList.length > 0;
+    const headOffice = branchList.find((b) => b.isHeadOffice);
+    const branches = canAssignBranches ? branchPicker({ allBranches: false, ids: headOffice ? [headOffice.id] : [] }, 'newBranch') : null;
     const error = el('p', { className: 'ops-error', role: 'alert' });
     const save = el('button', { type: 'submit', className: 'ops-btn ops-btn-primary' }, 'Add and create invite link');
 
@@ -324,6 +371,8 @@
       field('newName', 'Full name', name),
       field('newEmail', 'Email (optional)', email),
       picker.node,
+      branches ? branches.node : null,
+      branches ? el('p', { className: 'ops-hint' }, 'Owners always see every branch.') : null,
       error
     );
     d.body.replaceWith(form);
@@ -352,6 +401,7 @@
           name: name.value.trim() || undefined,
           email: email.value.trim() || undefined,
           roles,
+          ...(branches ? branches.value() : {}),
         });
         d.close();
         showLink({ title: 'Invite link', who: result.staff.name || result.staff.username, url: result.inviteUrl, expiresAt: result.inviteExpiresAt, purpose: 'invite' });
@@ -400,6 +450,8 @@
           el('dd', {}, statusBadge(staff.status)),
           el('dt', {}, 'Roles'),
           el('dd', {}, el('div', { className: 'ops-roles' }, staff.roles.map((r) => el('span', { className: 'ops-badge' }, roleName(r))))),
+          el('dt', {}, 'Branches'),
+          el('dd', {}, branchSummary(staff)),
           el('dt', {}, 'Last sign-in'),
           el('dd', { className: 'ops-num' }, timeEl(staff.lastLoginAt, 'Never')),
           el('dt', {}, 'Added'),
@@ -489,6 +541,42 @@
       );
     } else if (isSelf) {
       sections.push(el('p', { className: 'ops-hint' }, 'You cannot change your own roles or disable your own account. Ask another owner.'));
+    }
+
+    // Branches
+    if (can('branches.assign_staff') && !isSelf && manageable && !isOwnerAccount(staff) && staff.status !== 'disabled' && branchList.length) {
+      const picker = branchPicker({ allBranches: staff.allBranches, ids: staff.assignedBranches }, 'editBranch');
+      picker.node.querySelector('legend').className = 'ops-sr-only';
+      const error = el('p', { className: 'ops-error', role: 'alert' });
+      const save = el('button', { type: 'submit', className: 'ops-btn' }, 'Save branches');
+      sections.push(
+        el(
+          'form',
+          {
+            className: 'ops-section',
+            on: {
+              submit: async (e) => {
+                e.preventDefault();
+                error.textContent = '';
+                const done = busy(save, 'Saving...');
+                try {
+                  await api.put(`/staff/${staff.id}/branches`, picker.value());
+                  refreshDetail(d, staff.id);
+                  load();
+                } catch (err) {
+                  error.textContent = errorText(err);
+                  done();
+                }
+              },
+            },
+          },
+          el('h3', {}, 'Branches'),
+          el('p', { className: 'ops-hint' }, 'They only see products and orders in these branches. Applies on their next request.'),
+          picker.node,
+          error,
+          el('div', {}, save)
+        )
+      );
     }
 
     // Access and password
@@ -631,6 +719,15 @@
       for (const r of data.roles) roleSelect.appendChild(el('option', { value: r.key }, r.name));
     } catch (err) {
       // Role names fall back to their keys; the list still loads.
+    }
+    if (can('branches.view')) {
+      try {
+        const data = await api.get('/branches');
+        branchList = data.items;
+        myAllBranches = !!data.allBranches;
+      } catch (err) {
+        // Branch names then show as unknown; assigning is hidden.
+      }
     }
     load();
   };
