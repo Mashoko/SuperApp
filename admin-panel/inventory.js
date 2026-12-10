@@ -29,6 +29,7 @@
     transfer_in: 'Moved in',
     sale: 'Sale (checkout)',
     sale_released: 'Sale cancelled',
+    order_cancelled: 'Order cancelled',
   };
   const signed = (n) => (n > 0 ? `+${n}` : String(n));
   const unitText = (p) => (p.unit && p.unit !== 'each' ? ` ${p.unit}` : '');

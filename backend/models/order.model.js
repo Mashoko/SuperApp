@@ -32,6 +32,29 @@ const orderSchema = new mongoose.Schema(
       type: [new mongoose.Schema({ productId: mongoose.Schema.Types.ObjectId, quantity: Number, available: Number }, { _id: false })],
       default: undefined,
     },
+    // Every status change, oldest first (lib/order_flow.js). Staff only: not sent to the app.
+    status_history: {
+      type: [
+        new mongoose.Schema(
+          {
+            from: String,
+            to: String,
+            at: { type: Date, default: Date.now },
+            actorId: mongoose.Schema.Types.ObjectId,
+            actorName: String,
+            note: { type: String, maxlength: 500 },
+          },
+          { _id: false }
+        ),
+      ],
+      default: undefined,
+    },
+    cancel_reason: { type: String, maxlength: 500 },
+    cancelled_at: { type: Date },
+    // Set when a paid order is cancelled; phase 7 (refunds) takes it from here.
+    refund_status: { type: String, enum: ['due'] },
+    // Whether a cancelled order's stock went back on the shelf (only ever once).
+    stock_returned: { type: Boolean },
   },
   { timestamps: true }
 );
@@ -41,6 +64,14 @@ orderSchema.virtual('created_at').get(function () {
   return this.createdAt;
 });
 
-orderSchema.set('toJSON', { virtuals: true });
+// The app sees the order as before; staff-only fields stay out of its JSON.
+const STAFF_ONLY = ['status_history', 'stock_shortages', 'stock_returned'];
+orderSchema.set('toJSON', {
+  virtuals: true,
+  transform: (doc, ret) => {
+    for (const key of STAFF_ONLY) delete ret[key];
+    return ret;
+  },
+});
 
 module.exports = mongoose.model('Order', orderSchema);

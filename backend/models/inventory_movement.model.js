@@ -16,6 +16,7 @@ const TYPES = [
   'transfer_in',
   'sale', // held when a customer starts checkout
   'sale_released', // given back: the payment failed, was cancelled or expired
+  'order_cancelled', // a paid order was cancelled before it shipped; items back on the shelf
 ];
 
 const movementSchema = new mongoose.Schema(

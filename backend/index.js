@@ -162,6 +162,8 @@ app.use('/api/admin/audit', require('./routes/audit.routes'));
 app.use('/api/admin/branches', require('./routes/branches.routes'));
 app.use('/api/admin/products', require('./routes/admin_products.routes'));
 app.use('/api/admin/inventory', require('./routes/inventory.routes'));
+const ordersRouter = require('./routes/orders.routes');
+app.use('/api/admin/orders', ordersRouter);
 app.use('/api/admin', adminStaffRouter);
 app.use('/api/auth', publicStaffAuthRouter);
 app.use('/api/payments', require('./routes/payments.routes'));
@@ -880,30 +882,25 @@ app.get('/api/orders', resolveUser({ field: 'userId' }), requireKycAccess, async
   }
 });
 
-// PATCH /api/orders/:id/status  (admin)
+// PATCH /api/orders/:id/status  (admin) { status, note | reason }
+// Kept for older callers. Same rules as POST /api/admin/orders/:id/status and /cancel.
 app.patch('/api/orders/:id/status', requirePermission('orders.status.update'), async (req, res) => {
-  const { status } = req.body;
-  const validStatuses = ['pending', 'confirmed', 'processing', 'shipped', 'delivered', 'cancelled'];
-  if (!validStatuses.includes(status)) {
-    return res.status(400).json({ message: 'Invalid status' });
-  }
+  const { status } = req.body ?? {};
+  const note = req.body?.reason ?? req.body?.note;
   if (status === 'cancelled' && !req.user.permissions.has('orders.cancel')) {
     return res.status(403).json({ message: 'You do not have permission to cancel orders.' });
   }
-  if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ message: 'Order not found' });
-  let before;
-  let order;
   try {
-    before = await Order.findById(req.params.id).select('status branchId').lean();
-    if (!before) return res.status(404).json({ message: 'Order not found' });
-    const headOffice = await Shop.headOffice();
-    if (!inScope(req.user.branchScope, branchOf(before, headOffice._id))) return res.status(404).json({ message: 'Order not found' });
-    order = await Order.findByIdAndUpdate(req.params.id, { status }, { new: true });
+    const found = await ordersRouter.loadScopedOrder(req, res);
+    if (!found) return;
+    const updated = status === 'cancelled'
+      ? await ordersRouter.applyCancel(req, res, found.order, note)
+      : await ordersRouter.applyStatus(req, res, found.order, typeof status === 'string' ? status : '', note);
+    if (!updated) return;
+    res.json(Order.hydrate(updated));
   } catch (err) {
-    return res.status(500).json({ message: err.message });
+    res.status(500).json({ message: err.message });
   }
-  if (!(await audited(req, res, { action: 'ORDER_STATUS_CHANGED', resourceType: 'order', resourceId: order._id, branchId: order.branchId, before: { status: before.status }, after: { status: order.status } }))) return;
-  res.json(order);
 });
 
 // --- Wishlist Routes ---

@@ -1,0 +1,221 @@
+/* Orders page. Builds on ops.css. Colour only marks what needs attention:
+   awaiting payment (amber), delivered (green), cancelled (red). The rest stay neutral. */
+
+.ord-id {
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+}
+
+.ord-status {
+    display: inline-block;
+    padding: 2px 8px;
+    border: 1px solid var(--ops-border);
+    border-radius: 4px;
+    background: var(--ops-subtle);
+    color: var(--ops-text);
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.5;
+    white-space: nowrap;
+}
+
+.ord-st-pending {
+    background: var(--ops-warning-bg);
+    border-color: rgba(146, 64, 14, 0.3);
+    color: var(--ops-warning);
+}
+
+.ord-st-delivered {
+    background: #ECFDF5;
+    border-color: rgba(6, 95, 70, 0.3);
+    color: #065F46;
+}
+
+.ord-st-cancelled {
+    background: var(--ops-danger-bg);
+    border-color: rgba(185, 28, 28, 0.3);
+    color: var(--ops-danger);
+}
+
+.ord-flag {
+    display: inline-block;
+    margin-top: 4px;
+    margin-right: 6px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--ops-warning);
+}
+
+.ops-table .ops-num {
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    text-align: right;
+}
+
+/* Search on its own row, the narrower filters beside each other under it. */
+.ops-filters .ord-search {
+    flex: 1 1 100%;
+}
+
+.ops-filters .ops-field:not(.ord-search):not(.ord-date) {
+    flex: 1 1 130px;
+}
+
+.ops-filters .ord-date .ops-input {
+    width: 160px;
+}
+
+.ops-table td[data-label="Payment"] {
+    white-space: nowrap;
+}
+
+/* Order view */
+.ord-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 12px;
+}
+
+.ord-number {
+    margin: 0;
+    font-size: 20px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+}
+
+.ord-head .ops-cell-sub {
+    margin: 2px 0 0;
+}
+
+.ord-alert {
+    margin: 12px 0 0;
+    padding: 10px 12px;
+    border: 1px solid rgba(146, 64, 14, 0.3);
+    border-radius: 6px;
+    background: var(--ops-warning-bg);
+    color: var(--ops-warning);
+    font-size: 15px;
+}
+
+.ord-action-area {
+    margin-top: 16px;
+    padding-bottom: 16px;
+    border-bottom: 1px solid var(--ops-border);
+}
+
+.ord-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.ord-actions .ord-cancel {
+    margin-left: auto;
+}
+
+.ord-reason {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.ord-reason-title {
+    margin: 0;
+    font-weight: 600;
+}
+
+.ord-reason .ops-hint {
+    margin: 0;
+}
+
+.ord-reason-buttons {
+    display: flex;
+    gap: 8px;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+}
+
+.ord-section {
+    margin-top: 20px;
+}
+
+.ord-section-title {
+    margin: 0 0 8px;
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--ops-muted);
+    text-shadow: none;
+}
+
+.ord-items {
+    margin-bottom: 12px;
+}
+
+.ord-columns {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0 24px;
+}
+
+.ord-history {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.ord-history li {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 8px 0;
+    border-top: 1px solid var(--ops-border);
+}
+
+.ord-history li:first-child {
+    border-top: 0;
+    padding-top: 0;
+}
+
+.ord-history-what {
+    font-weight: 500;
+}
+
+.ord-history-note {
+    font-size: 15px;
+    overflow-wrap: anywhere;
+}
+
+@media (max-width: 640px) {
+    .ops-filters .ops-field:not(.ord-search):not(.ord-date) {
+        flex: 1 1 100%;
+    }
+
+    .ops-filters .ord-date .ops-input {
+        width: 100%;
+    }
+
+    .ops-table .ops-num {
+        text-align: left;
+    }
+
+    .ord-columns {
+        grid-template-columns: 1fr;
+    }
+
+    .ord-actions .ops-btn {
+        flex: 1 1 100%;
+    }
+
+    .ord-actions .ord-cancel {
+        margin-left: 0;
+    }
+}
+
+@media (pointer: coarse) {
+    .ord-actions .ops-btn,
+    .ord-reason-buttons .ops-btn {
+        min-height: 44px;
+    }
+}
