@@ -107,6 +107,7 @@ class ProductListTile extends StatelessWidget {
                           },
                           onIncrement: () => viewModel.updateCartQuantity(viewModel.userId, product.productId, quantity + 1),
                           onRemove: () => viewModel.updateCartQuantity(viewModel.userId, product.productId, quantity - 1),
+                          maxQuantity: product.stock,
                         );
                       },
                     ),

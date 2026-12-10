@@ -149,6 +149,7 @@ const Shop = require('./models/shop.model');
 const { inScope, branchOf } = require('./rbac/branch_scope');
 const { orderBranchId } = require('./lib/order_branch');
 const { pickProductBranch, loadScopedProduct } = require('./lib/product_access');
+const stockLib = require('./lib/stock');
 const bcrypt = require('bcryptjs');
 
 // Auth Routes
@@ -160,6 +161,7 @@ const { adminStaffRouter, publicStaffAuthRouter } = require('./routes/staff.rout
 app.use('/api/admin/audit', require('./routes/audit.routes'));
 app.use('/api/admin/branches', require('./routes/branches.routes'));
 app.use('/api/admin/products', require('./routes/admin_products.routes'));
+app.use('/api/admin/inventory', require('./routes/inventory.routes'));
 app.use('/api/admin', adminStaffRouter);
 app.use('/api/auth', publicStaffAuthRouter);
 app.use('/api/payments', require('./routes/payments.routes'));
@@ -331,7 +333,6 @@ app.get('/api/products', resolveUser({ field: 'userId', required: false }), asyn
 const PRODUCT_FIELD_PERMISSIONS = {
     price: 'products.price.edit',
     discountPrice: 'products.price.edit',
-    stock: 'products.stock.edit',
     isAvailable: 'products.publish',
 };
 // The panel sends the whole form back: an empty field and a missing value are the same,
@@ -347,8 +348,8 @@ const PRODUCT_FIELDS = ['name', 'description', 'price', 'imageUrl', 'category', 
 // Creating a product. People who can approve products may publish straight away; anyone
 // else saves a draft or submits it for review, so nothing reaches the app unreviewed.
 // body.action: 'draft' | 'submit' | 'publish' (default: publish for approvers, else draft).
-// The first price and stock are allowed with products.create; changing them later needs
-// the price or stock permission.
+// The first price and stock are allowed with products.create. The first stock is recorded
+// as the product's opening stock; after that, stock only changes on the Inventory page.
 app.post('/api/products', requirePermission('products.create'), async (req, res) => {
     const fields = {};
     for (const key of PRODUCT_FIELDS) {
@@ -380,6 +381,9 @@ app.post('/api/products', requirePermission('products.create'), async (req, res)
         return res.status(400).json({ message: err.message });
     }
     const after = newProduct.toObject();
+    if (after.stock > 0) {
+        await stockLib.record(after, { type: 'opening', change: after.stock, actor: req.staff, reason: 'Stock when the product was added' });
+    }
     if (!(await audited(req, res, { action: 'PRODUCT_CREATED', resourceType: 'product', resourceId: newProduct._id, branchId: newProduct.branchId, after }))) return;
     res.status(201).json(after);
 });
@@ -412,6 +416,16 @@ app.put('/api/products/:id', requirePermission('products.edit'), async (req, res
                 update.branchId = picked.branch._id;
             }
         }
+
+        // Stock is never set directly once a product exists: every change goes through
+        // the Inventory page with a reason. (The form sends the current value back.)
+        if (update.stock !== undefined && !sameValue(update.stock, before.stock)) {
+            if (!req.user.permissions.has('products.stock.edit')) {
+                return res.status(403).json({ message: 'You do not have permission to change stock.' });
+            }
+            return res.status(400).json({ message: 'Change stock on the Inventory page with "Adjust stock", so every change has a reason.' });
+        }
+        delete update.stock;
 
         // Only fields that actually change need their permission: the panel
         // sends the whole form back on every save.
@@ -664,6 +678,9 @@ app.post('/api/validate-voucher', async (req, res) => {
 // --- Cart Routes ---
 const Cart = require('./models/cart.model');
 
+const stockNotice = (product) =>
+  product && product.stock > 0 ? `Only ${product.stock} of ${product.name} in stock.` : `${product ? product.name : 'This item'} is out of stock.`;
+
 // Helper: populate cart items with product details and compute totals
 async function buildCartResponse(cart) {
   const populatedItems = await Promise.all(
@@ -721,18 +738,28 @@ app.post('/api/cart/add', resolveUser({ field: 'userId' }), requireKycAccess, as
     const product = mongoose.isValidObjectId(productId) ? await Product.findById(productId) : null;
     if (!Product.isLive(product)) return res.status(404).json({ message: 'Product not found' });
 
+    // The app's cart screen lowers a quantity by adding -1, so negative amounts are allowed.
+    const wanted = Math.trunc(Number(quantity));
+    if (!Number.isFinite(wanted) || wanted === 0) return res.status(400).json({ message: 'quantity must be a whole number' });
+
     let cart = await Cart.findOne({ userId });
     if (!cart) cart = new Cart({ userId, items: [] });
 
+    // Never more in the cart than is in stock. Older app builds treat any error here as an
+    // empty cart, so the quantity is capped and the reason sent as a notice instead.
     const existingIdx = cart.items.findIndex((i) => i.productId.toString() === productId);
+    const already = existingIdx !== -1 ? cart.items[existingIdx].quantity : 0;
+    const total = wanted < 0 ? Math.max(0, already + wanted) : Math.min(already + wanted, Math.max(product.stock || 0, already));
+    const notice = wanted > 0 && total < already + wanted ? stockNotice(product) : undefined;
     if (existingIdx !== -1) {
-      cart.items[existingIdx].quantity += quantity;
-    } else {
-      cart.items.push({ productId, quantity });
+      if (total > 0) cart.items[existingIdx].quantity = total;
+      else cart.items.splice(existingIdx, 1);
+    } else if (total > 0) {
+      cart.items.push({ productId, quantity: total });
     }
 
     await cart.save();
-    res.json(await buildCartResponse(cart));
+    res.json({ ...(await buildCartResponse(cart)), ...(notice ? { notice } : {}) });
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
@@ -753,14 +780,21 @@ app.put('/api/cart/update', resolveUser({ field: 'userId' }), requireKycAccess, 
     const idx = cart.items.findIndex((i) => i.productId.toString() === productId);
     if (idx === -1) return res.status(404).json({ message: 'Item not in cart' });
 
+    let notice;
     if (quantity <= 0) {
       cart.items.splice(idx, 1);
     } else {
-      cart.items[idx].quantity = quantity;
+      // Raising the quantity is capped at the stock; lowering it is always allowed.
+      const product = await Product.findById(productId).select('name stock').lean();
+      const wanted = Math.floor(Number(quantity));
+      const current = cart.items[idx].quantity;
+      const capped = wanted > current ? Math.min(wanted, Math.max(product?.stock || 0, current)) : wanted;
+      if (capped < wanted) notice = stockNotice(product);
+      cart.items[idx].quantity = capped;
     }
 
     await cart.save();
-    res.json(await buildCartResponse(cart));
+    res.json({ ...(await buildCartResponse(cart)), ...(notice ? { notice } : {}) });
   } catch (err) {
     res.status(500).json({ message: err.message });
   }

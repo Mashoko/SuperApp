@@ -7,16 +7,38 @@ class QuantitySelector extends StatelessWidget {
   final VoidCallback onRemove;
   final VoidCallback onIncrement;
 
+  /// How many can be bought (the stock). Null means no limit is known.
+  final int? maxQuantity;
+
   const QuantitySelector({
     super.key,
     required this.quantity,
     required this.onAdd,
     required this.onRemove,
     required this.onIncrement,
+    this.maxQuantity,
   });
 
   @override
   Widget build(BuildContext context) {
+    final max = maxQuantity;
+    if (quantity == 0 && max != null && max <= 0) {
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        decoration: BoxDecoration(
+          color: WunzaColors.premiumGrey,
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: const Text(
+          'Out of stock',
+          style: TextStyle(
+            color: WunzaColors.textSecondary,
+            fontWeight: FontWeight.bold,
+            fontSize: 12,
+          ),
+        ),
+      );
+    }
     if (quantity == 0) {
       return GestureDetector(
         onTap: onAdd,
@@ -61,11 +83,13 @@ class QuantitySelector extends StatelessWidget {
             ),
           ),
           IconButton(
-            onPressed: onIncrement,
+            // No more than is in stock.
+            onPressed: (max != null && quantity >= max) ? null : onIncrement,
             icon: const Icon(Icons.add, size: 16),
             padding: EdgeInsets.zero,
             constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
             color: WunzaColors.premiumText,
+            disabledColor: WunzaColors.textSecondary,
           ),
         ],
       ),

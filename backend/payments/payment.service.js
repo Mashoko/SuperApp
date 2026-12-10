@@ -6,6 +6,7 @@ const Cart = require('../models/cart.model');
 const Voucher = require('../models/voucher.model');
 const client = require('./paynow.client');
 const { priceCheckout, CheckoutError } = require('./pricing');
+const stock = require('../lib/stock');
 
 const { ACTIVE_STATUSES } = Payment;
 const TERMINAL_FROM_PROVIDER = { cancelled: 'cancelled', failed: 'failed' };
@@ -35,6 +36,7 @@ const MESSAGES = {
   failed: 'The payment could not be completed (for example, insufficient funds). No charge was made.',
   init_failed: "We couldn't start the payment. No charge was made. Please try again.",
   expired: 'The payment was not approved in time. No charge was made.',
+  out_of_stock: 'Some items sold out before you paid. No charge was made.',
 };
 
 const messageFor = (p) => {
@@ -43,6 +45,7 @@ const messageFor = (p) => {
     return `We couldn't confirm this payment. Contact support with reference ${p.reference}.`;
   }
   if (p.status === 'failed' && p.failure_reason === 'init_failed') return MESSAGES.init_failed;
+  if (p.status === 'failed' && p.failure_reason === 'out_of_stock') return MESSAGES.out_of_stock;
   return MESSAGES[p.status];
 };
 
@@ -67,9 +70,16 @@ const isDuplicateKey = (err) => err?.code === 11000;
 const findActive = (userId) =>
   Payment.findOne({ user_id: userId, purpose: 'shop_order', active: true });
 
-// Moves a payment that is still created/sent to a terminal status.
-const finish = (payment, status, failureReason, source, note) =>
-  Payment.findOneAndUpdate(
+const RELEASE_REASONS = {
+  cancelled: 'Payment cancelled',
+  failed: 'Payment failed',
+  expired: 'Payment not approved in time',
+};
+
+// Moves a payment that is still created/sent to a terminal status, and gives back the
+// stock it held.
+const finish = async (payment, status, failureReason, source, note) => {
+  const done = await Payment.findOneAndUpdate(
     { _id: payment._id, status: { $in: ACTIVE_STATUSES } },
     {
       $set: { status, ...(failureReason ? { failure_reason: failureReason } : {}) },
@@ -78,12 +88,16 @@ const finish = (payment, status, failureReason, source, note) =>
     },
     { new: true }
   );
+  if (done) await stock.releaseForPayment(Payment, done, RELEASE_REASONS[status] || 'Payment ended');
+  return done;
+};
 
 // Creates the order, removes the ordered products from the cart and counts the voucher.
 // Every step is safe to repeat, so the job can finish a payment interrupted half way.
 const fulfil = async (payment) => {
   const orderId = `order_${payment.reference}`;
   const branchId = await orderBranchId(payment.items);
+  const shortages = payment.stock_released ? await stock.retakeForLatePayment(Payment, payment) : [];
   await Order.updateOne(
     { order_id: orderId },
     {
@@ -104,6 +118,7 @@ const fulfil = async (payment) => {
     },
     { upsert: true }
   );
+  if (shortages.length) await Order.updateOne({ order_id: orderId }, { $set: { stock_shortages: shortages } });
 
   const productIds = payment.items.map((i) => i.product?._id || i.product?.product_id).filter(Boolean);
   if (productIds.length) {
@@ -165,6 +180,7 @@ const apply = async (payment, result, source) => {
         },
         { new: true }
       );
+      if (updated) await stock.releaseForPayment(Payment, updated, 'Payment amount did not match');
       return updated || Payment.findById(payment._id);
     }
     return settle(payment, result, source);
@@ -245,6 +261,19 @@ const startShopCheckout = async ({ userId, method, phone, shippingAddress, disco
     };
   }
 
+  // Hold the stock before asking the customer to pay, so two people can never pay for
+  // the last item. Given back if the payment fails, is cancelled or expires.
+  try {
+    await stock.holdForPayment(Payment, payment);
+  } catch (err) {
+    if (!(err instanceof stock.StockError)) {
+      await finish(payment, 'failed', 'init_failed', 'init', 'stock_hold_error');
+      throw err;
+    }
+    await finish(payment, 'failed', 'out_of_stock', 'init', 'out_of_stock');
+    return { status: 409, body: { message: `${err.message} Update your cart and try again. No charge was made.` } };
+  }
+
   let started;
   try {
     started = await client.initiate({
@@ -315,6 +344,19 @@ const runJobOnce = async () => {
       await refresh(p, 'expiry');
     } catch (err) {
       logError('job refresh failed', err, p.reference);
+    }
+  }
+  // Payments that ended unpaid but still hold stock (the release was interrupted).
+  const holding = await Payment.find({
+    status: { $in: ['failed', 'cancelled', 'expired'] },
+    'stock_lines.0': { $exists: true },
+    stock_released: { $ne: true },
+  }).limit(50);
+  for (const p of holding) {
+    try {
+      await stock.releaseForPayment(Payment, p, RELEASE_REASONS[p.status] || 'Payment ended');
+    } catch (err) {
+      logError('job release failed', err, p.reference);
     }
   }
   const unfinished = await Payment.find({ status: 'paid', fulfilled_at: null }).limit(50);

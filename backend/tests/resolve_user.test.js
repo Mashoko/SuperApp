@@ -43,7 +43,7 @@ afterEach(async () => {
 const tokenFor = (sipUsername) =>
   mw.signAppToken({ _id: new mongoose.Types.ObjectId(), sipUsername });
 
-const makeProduct = () => Product.create({ name: 'Widget', price: 5 });
+const makeProduct = () => Product.create({ name: 'Widget', price: 5, stock: 50 });
 
 describe('resolveUser on user-scoped routes', () => {
   test('cart uses token identity', async () => {

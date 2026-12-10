@@ -84,9 +84,11 @@ class CartItemTile extends StatelessWidget {
                     const Icon(Icons.circle, size: 4, color: Colors.grey),
                     const SizedBox(width: 4),
                     Text(
-                      'In stock',
+                      product.stockLabelFor(quantity),
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            color: Colors.black,
+                            color: product.isOutOfStock || quantity > product.stock
+                                ? Colors.red[700]
+                                : Colors.black,
                           ),
                     ),
                   ],

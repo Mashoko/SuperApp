@@ -66,7 +66,9 @@ class Product {
       name: json['name'] ?? '',
       price: (json['price'] ?? 0).toDouble(),
       description: json['description'] ?? '',
-      stock: (json['stock'] != null && json['stock'] is int && json['stock'] > 0) ? json['stock'] : 100,
+      // The real stock from the server. (Older builds turned 0 into 100, so sold-out
+      // products looked available.)
+      stock: (json['stock'] is num) ? (json['stock'] as num).toInt().clamp(0, 1 << 30) : 0,
       category: json['category'] ?? '',
       imageUrl: json['imageUrl'] ?? json['image_url'] ?? '',
       unit: (json['unit'] is String && (json['unit'] as String).trim().isNotEmpty)
@@ -83,6 +85,15 @@ class Product {
       verifiedSeller: json['verifiedSeller'] as bool? ?? false,
       deliveryAvailable: json['deliveryAvailable'] as bool? ?? false,
     );
+  }
+
+  bool get isOutOfStock => stock <= 0;
+
+  /// What to tell a shopper about stock, given how many they have in the cart.
+  String stockLabelFor(int inCart) {
+    if (stock <= 0) return 'Out of stock';
+    if (inCart > stock || stock <= 5) return 'Only $stock left';
+    return 'In stock';
   }
 
   /// "each", "per kg", "per pack"... or null when no unit is set.

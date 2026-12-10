@@ -356,6 +356,10 @@ window.populateEditForm = (id) => {
 
     // New fields
     document.getElementById('stock').value = product.stock || 0;
+    // Stock only changes on the Inventory page once the product exists.
+    document.getElementById('stock').readOnly = true;
+    document.getElementById('stockLabel').textContent = 'In stock';
+    document.getElementById('stockHint').textContent = 'Change stock on the Inventory page with Adjust stock, so every change has a reason.';
     document.getElementById('discountPrice').value = product.discountPrice || '';
     document.getElementById('unit').value = product.unit || '';
     document.getElementById('isAvailable').checked = product.isAvailable !== undefined ? product.isAvailable : true;
@@ -389,6 +393,9 @@ cancelEditBtn.addEventListener('click', resetForm);
 function resetForm() {
     productForm.reset();
     editingProductId = null;
+    document.getElementById('stock').readOnly = false;
+    document.getElementById('stockLabel').textContent = 'Opening stock';
+    document.getElementById('stockHint').textContent = 'How many you have now. Later changes are made on the Inventory page.';
     setFormButtons();
     document.getElementById('formTitle').textContent = 'Add New Product';
     say('');

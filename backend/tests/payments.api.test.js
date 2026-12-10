@@ -74,7 +74,7 @@ const auth = (token) => ({ Authorization: `Bearer ${token}` });
 const withCart = async (sipUsername, lines = [{ price: 3, quantity: 2 }]) => {
   const items = [];
   for (const [i, l] of lines.entries()) {
-    const p = await Product.create({ name: `Item ${i}`, price: l.price, isAvailable: l.isAvailable ?? true });
+    const p = await Product.create({ name: `Item ${i}`, price: l.price, stock: l.stock ?? 100, isAvailable: l.isAvailable ?? true });
     items.push({ productId: p._id, quantity: l.quantity });
   }
   await Cart.create({ userId: sipUsername, items });

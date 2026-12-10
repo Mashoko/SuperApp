@@ -63,4 +63,26 @@ void main() {
       expect(Product.fromJson(json('each')).unitLabel, 'each');
     });
   });
+
+  group('Product stock', () {
+    Product withStock(Object? stock) =>
+        Product.fromJson({'_id': 'p1', 'name': 'Phone', 'price': 50, if (stock != null) 'stock': stock});
+
+    test('zero stock stays zero (it used to show as 100)', () {
+      final p = withStock(0);
+      expect(p.stock, 0);
+      expect(p.isOutOfStock, isTrue);
+      expect(p.stockLabelFor(0), 'Out of stock');
+    });
+
+    test('missing stock is treated as none, not as plenty', () {
+      expect(withStock(null).isOutOfStock, isTrue);
+    });
+
+    test('low stock and more in the cart than in stock say how many are left', () {
+      expect(withStock(3).stockLabelFor(1), 'Only 3 left');
+      expect(withStock(20).stockLabelFor(25), 'Only 20 left');
+      expect(withStock(20).stockLabelFor(2), 'In stock');
+    });
+  });
 }

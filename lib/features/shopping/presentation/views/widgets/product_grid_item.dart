@@ -100,6 +100,7 @@ class ProductGridItem extends StatelessWidget {
                           onAdd: () => viewModel.addToCart(viewModel.userId, product.productId),
                           onIncrement: () => viewModel.updateCartQuantity(viewModel.userId, product.productId, quantity + 1),
                           onRemove: () => viewModel.updateCartQuantity(viewModel.userId, product.productId, quantity - 1),
+                          maxQuantity: product.stock,
                         );
                       },
                     ),

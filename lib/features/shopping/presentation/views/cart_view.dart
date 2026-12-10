@@ -59,7 +59,12 @@ class CartView extends StatelessWidget {
                     return CartItemTile(
                       product: product,
                       quantity: quantity,
-                      onIncrement: () => viewModel.addToCart(viewModel.userId, product.productId),
+                      onIncrement: () {
+                        // No more than is in stock (the server caps it too).
+                        if (quantity < product.stock) {
+                          viewModel.addToCart(viewModel.userId, product.productId);
+                        }
+                      },
                       onDecrement: () {
                         if (quantity > 1) {
                           // For now, we don't have a direct updateQuantity, so we add -1? 

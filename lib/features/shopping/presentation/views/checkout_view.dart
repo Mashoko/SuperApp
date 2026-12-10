@@ -149,10 +149,16 @@ class _CheckoutViewState extends State<CheckoutView> {
                     quantity: quantity,
                     imageUrl: product.imageUrl,
                     category: product.category,
+                    stockLabel: product.stockLabelFor(quantity),
+                    stockShort: product.isOutOfStock || quantity > product.stock,
                     onDelete: () => _confirmDelete(() =>
                         viewModel.removeFromCart(viewModel.userId, product.productId)),
-                    onIncrement: () =>
-                        viewModel.addToCart(viewModel.userId, product.productId),
+                    onIncrement: () {
+                      // No more than is in stock (the server caps it too).
+                      if (quantity < product.stock) {
+                        viewModel.addToCart(viewModel.userId, product.productId);
+                      }
+                    },
                     onDecrement: () {
                       if (quantity > 1) {
                         viewModel.addToCart(viewModel.userId, product.productId,
@@ -368,6 +374,8 @@ class _CheckoutViewState extends State<CheckoutView> {
     required int quantity,
     required String imageUrl,
     required String category,
+    required String stockLabel,
+    required bool stockShort,
     required VoidCallback onDelete,
     required VoidCallback onIncrement,
     required VoidCallback onDecrement,
@@ -429,7 +437,10 @@ class _CheckoutViewState extends State<CheckoutView> {
                     const SizedBox(width: 4),
                     const Icon(Icons.circle, size: 4, color: Colors.grey),
                     const SizedBox(width: 4),
-                    const Text('In stock', style: TextStyle(fontSize: 12)),
+                    Text(stockLabel,
+                        style: TextStyle(
+                            fontSize: 12,
+                            color: stockShort ? Colors.red[700] : null)),
                   ],
                 ),
                 const SizedBox(height: 12),

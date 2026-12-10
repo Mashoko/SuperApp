@@ -61,6 +61,14 @@ const paymentSchema = new mongoose.Schema(
     paid_at: { type: Date },
     fulfilled_at: { type: Date },
     voucher_counted: { type: Boolean, default: false },
+    // Stock held for this checkout (lib/stock.js): the lines taken, whether they were given
+    // back (payment ended unpaid), and whether a late payment took them again.
+    stock_lines: {
+      type: [new mongoose.Schema({ productId: { type: mongoose.Schema.Types.ObjectId, required: true }, quantity: { type: Number, required: true } }, { _id: false })],
+      default: undefined,
+    },
+    stock_released: { type: Boolean },
+    stock_retaken: { type: Boolean },
     order_id: { type: String },
 
     events: { type: [eventSchema], default: [] },

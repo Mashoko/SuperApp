@@ -1,0 +1,72 @@
+/* Inventory page. Builds on ops.css. */
+
+.inv-history {
+    margin-top: 24px;
+}
+
+.inv-section-title {
+    margin: 0;
+    padding: 16px 16px 8px;
+    font-size: 18px;
+    line-height: 1.3;
+    color: var(--ops-text);
+    text-shadow: none;
+}
+
+.ops-dialog .inv-section-title {
+    padding: 0;
+}
+
+.inv-actions {
+    display: flex;
+    gap: 8px;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+}
+
+.inv-actions .ops-btn {
+    min-height: 36px;
+    padding: 6px 12px;
+    font-size: 14px;
+}
+
+.inv-up {
+    color: #065F46;
+}
+
+.inv-down {
+    color: var(--ops-danger);
+}
+
+.ops-table .ops-num {
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.inv-level {
+    display: flex;
+    gap: 12px;
+    align-items: flex-end;
+    flex-wrap: wrap;
+}
+
+.inv-level .ops-field {
+    flex: 1 1 240px;
+}
+
+.ops-role-list legend {
+    margin-bottom: 4px;
+}
+
+@media (max-width: 640px) {
+    .inv-actions {
+        justify-content: flex-start;
+        padding-top: 8px;
+    }
+}
+
+@media (pointer: coarse) {
+    .inv-actions .ops-btn {
+        min-height: 44px;
+    }
+}

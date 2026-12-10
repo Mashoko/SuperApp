@@ -123,12 +123,13 @@ describe('branches API', () => {
 
   test('the public shop list shows only active branches and no staff details', async () => {
     const { b, owner } = await setup();
-    await request(app).patch(`/api/admin/branches/${b._id}`).set(bearer(owner.token)).send({ manager: 'Private Name', phone: '077' });
+    await request(app).patch(`/api/admin/branches/${b._id}`).set(bearer(owner.token)).send({ manager: 'Private Name', phone: '0771234567' });
     await request(app).post(`/api/admin/branches/${b._id}/deactivate`).set(bearer(owner.token)).send({});
     const res = await request(app).get('/api/shops');
     expect(res.status).toBe(200);
     expect(res.body.map((s) => s.name)).toEqual(['Head office', 'Avondale']);
-    expect(JSON.stringify(res.body)).not.toMatch(/Private Name|077/);
+    expect(JSON.stringify(res.body)).not.toMatch(/Private Name|0771234567/);
+    expect(res.body.every((s) => s.phone === undefined && s.manager === undefined)).toBe(true);
   });
 
   test('the old shop write routes are gone', async () => {

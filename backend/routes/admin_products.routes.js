@@ -14,8 +14,9 @@ const { loadScopedProduct } = require('../lib/product_access');
 const router = express.Router();
 const PEOPLE = ['createdBy', 'updatedBy', 'submittedBy', 'pendingBy', 'reviewedBy'];
 // Fields a proposed change may touch; anything else in pendingChanges is ignored.
-const PROPOSABLE = ['name', 'description', 'price', 'imageUrl', 'category', 'stock', 'discountPrice', 'unit', 'branchId'];
-const FIELD_PERMISSIONS = { price: 'products.price.edit', discountPrice: 'products.price.edit', stock: 'products.stock.edit' };
+// Stock is not here: it only changes on the Inventory page.
+const PROPOSABLE = ['name', 'description', 'price', 'imageUrl', 'category', 'discountPrice', 'unit', 'branchId'];
+const FIELD_PERMISSIONS = { price: 'products.price.edit', discountPrice: 'products.price.edit' };
 
 // The admin view of a product: its review state with names instead of staff ids, and
 // whether this person may approve or withdraw it (nobody approves their own work).
@@ -163,7 +164,7 @@ router.post('/:id/approve', requirePermission('products.approve'), async (req, r
       for (const k of PROPOSABLE) if (product.pendingChanges[k] !== undefined) proposed[k] = product.pendingChanges[k];
       for (const [k, perm] of Object.entries(FIELD_PERMISSIONS)) {
         if (proposed[k] !== undefined && !req.user.permissions.has(perm)) {
-          return res.status(403).json({ message: `These changes include ${k === 'stock' ? 'stock' : 'prices'}, which you do not have permission to change.` });
+          return res.status(403).json({ message: 'These changes include prices, which you do not have permission to change.' });
         }
       }
       if (proposed.branchId !== undefined) {

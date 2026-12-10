@@ -25,9 +25,19 @@ const productSchema = new mongoose.Schema({
         type: String,
         required: false,
     },
+    // Changed only through lib/stock.js after the product is created, so every change
+    // has a history entry. Whole units, never below zero.
     stock: {
         type: Number,
-        default: 0
+        default: 0,
+        min: [0, 'Stock cannot be negative.'],
+        validate: { validator: Number.isInteger, message: 'Stock must be a whole number.' },
+    },
+    // Optional: the Inventory page flags the product as low when stock is at or below this.
+    lowStockAt: {
+        type: Number,
+        min: 0,
+        validate: { validator: (v) => v == null || Number.isInteger(v), message: 'Use a whole number.' },
     },
     discountPrice: {
         type: Number,

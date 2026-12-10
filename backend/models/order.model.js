@@ -26,6 +26,12 @@ const orderSchema = new mongoose.Schema(
     discount_amount: { type: Number, default: 0 },
     // Branch that fulfils the order. Missing means the head office.
     branchId: { type: mongoose.Schema.Types.ObjectId, ref: 'Shop', index: true },
+    // Items paid for after their stock had gone (a late payment confirmation). Staff must
+    // restock or refund these.
+    stock_shortages: {
+      type: [new mongoose.Schema({ productId: mongoose.Schema.Types.ObjectId, quantity: Number, available: Number }, { _id: false })],
+      default: undefined,
+    },
   },
   { timestamps: true }
 );

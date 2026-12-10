@@ -55,6 +55,7 @@ window.Session = (() => {
         ['index.html', 'products.view'],
         ['categories.html', 'categories.view'],
         ['branches.html', 'branches.view'],
+        ['inventory.html', 'inventory.view'],
         ['banners.html', 'banners.view'],
         ['vouchers.html', 'vouchers.view'],
         ['faqs.html', 'faqs.view'],

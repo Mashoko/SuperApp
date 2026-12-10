@@ -137,3 +137,14 @@ body {
         min-height: 44px;
     }
 }
+
+.field-hint {
+    margin: 6px 0 0;
+    font-size: 14px;
+    color: var(--ops-muted);
+}
+
+#stock[readonly] {
+    background: var(--ops-subtle);
+    cursor: not-allowed;
+}
