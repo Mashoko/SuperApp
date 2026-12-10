@@ -20,7 +20,8 @@ const priceCart = async (userId) => {
   const items = [];
   for (const line of lines) {
     const product = await Product.findById(line.productId);
-    if (!product || product.isDeleted) continue;
+    // Deleted, draft or unapproved products can't be bought; they drop out of the order.
+    if (!Product.isLive(product)) continue;
     if (product.isAvailable === false) {
       throw new CheckoutError(`${product.name} is no longer available. Remove it from your cart to continue.`);
     }

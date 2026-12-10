@@ -148,6 +148,7 @@ const Faq = require('./models/faq.model');
 const Shop = require('./models/shop.model');
 const { inScope, branchOf } = require('./rbac/branch_scope');
 const { orderBranchId } = require('./lib/order_branch');
+const { pickProductBranch, loadScopedProduct } = require('./lib/product_access');
 const bcrypt = require('bcryptjs');
 
 // Auth Routes
@@ -253,7 +254,8 @@ app.get('/api/products', resolveUser({ field: 'userId', required: false }), asyn
         const limit = parseInt(req.query.limit) || 10;
         const skip = (page - 1) * limit;
 
-        const filter = { isDeleted: false };
+        // Only what the app may show: published and not deleted.
+        const filter = { ...Product.LIVE_FILTER };
         if (req.query.category && req.query.category !== 'All') {
             filter.category = req.query.category;
         }
@@ -332,48 +334,21 @@ const PRODUCT_FIELD_PERMISSIONS = {
     stock: 'products.stock.edit',
     isAvailable: 'products.publish',
 };
+// The panel sends the whole form back: an empty field and a missing value are the same,
+// and "2" from a form equals 2 in the database.
+const isEmpty = (v) => v === undefined || v === null || v === '';
+const sameValue = (a, b) => {
+    if (isEmpty(a) || isEmpty(b)) return isEmpty(a) && isEmpty(b);
+    if (typeof b === 'number') return Number(a) === b;
+    return JSON.stringify(a) === JSON.stringify(b);
+};
 const PRODUCT_FIELDS = ['name', 'description', 'price', 'imageUrl', 'category', 'stock', 'discountPrice', 'isAvailable'];
 
-// Picks and checks the branch for a product write. Returns { branch } or { status, message }.
-// A missing choice means the head office for all-branch staff, or the only branch of
-// someone assigned to one.
-const pickProductBranch = async (req, requested) => {
-    const scope = req.user.branchScope;
-    let id = requested;
-    if (id === undefined || id === null || id === '') {
-        if (scope.all) return { branch: await Shop.headOffice() };
-        if (scope.ids.size === 1) id = [...scope.ids][0];
-        else return { status: 400, message: scope.ids.size ? 'Choose a branch for this product.' : 'You are not assigned to a branch. Ask the shop owner to assign you.' };
-    }
-    if (!mongoose.isValidObjectId(id)) return { status: 400, message: 'Choose a valid branch.' };
-    const branch = await Shop.findById(id);
-    if (!branch || !inScope(scope, branch._id)) return { status: 403, message: 'You can only add products to your own branches.' };
-    if (branch.isAvailable === false) return { status: 409, message: 'That branch is inactive. Choose an active branch.' };
-    return { branch };
-};
-
-// Loads a product the signed-in staff member may change (404 for out-of-scope ones).
-const loadScopedProduct = async (req, res, { lean = false } = {}) => {
-    if (!mongoose.isValidObjectId(req.params.id)) {
-        res.status(404).json({ message: 'Product not found' });
-        return null;
-    }
-    const query = Product.findById(req.params.id);
-    const product = lean ? await query.lean() : await query;
-    if (!product) {
-        res.status(404).json({ message: 'Product not found' });
-        return null;
-    }
-    const headOffice = await Shop.headOffice();
-    if (!inScope(req.user.branchScope, branchOf(product, headOffice._id))) {
-        res.status(404).json({ message: 'Product not found' });
-        return null;
-    }
-    return product;
-};
-
-// A new product needs its first price and stock. Setting them is allowed with
-// products.create; changing them later needs the price or stock permission.
+// Creating a product. People who can approve products may publish straight away; anyone
+// else saves a draft or submits it for review, so nothing reaches the app unreviewed.
+// body.action: 'draft' | 'submit' | 'publish' (default: publish for approvers, else draft).
+// The first price and stock are allowed with products.create; changing them later needs
+// the price or stock permission.
 app.post('/api/products', requirePermission('products.create'), async (req, res) => {
     const fields = {};
     for (const key of PRODUCT_FIELDS) {
@@ -382,27 +357,43 @@ app.post('/api/products', requirePermission('products.create'), async (req, res)
     if (fields.isAvailable !== undefined && !req.user.permissions.has('products.publish')) {
         return res.status(403).json({ message: 'You do not have permission to show or hide products.' });
     }
+    const canApprove = req.user.permissions.has('products.approve');
+    const action = req.body.action || (canApprove ? 'publish' : 'draft');
+    if (!['draft', 'submit', 'publish'].includes(action)) return res.status(400).json({ message: 'Unknown action.' });
+    if (action === 'publish' && !canApprove) {
+        return res.status(403).json({ message: 'You cannot publish products yourself. Submit it for review instead.' });
+    }
     let newProduct;
     try {
         const picked = await pickProductBranch(req, req.body.branchId);
         if (!picked.branch) return res.status(picked.status).json({ message: picked.message });
         fields.branchId = picked.branch._id;
+        const now = new Date();
+        Object.assign(fields, {
+            status: { draft: 'draft', submit: 'pending_review', publish: 'published' }[action],
+            createdBy: req.staff._id,
+            updatedBy: req.staff._id,
+        });
+        if (action === 'submit') Object.assign(fields, { submittedBy: req.staff._id, submittedAt: now });
         newProduct = await new Product(fields).save();
     } catch (err) {
         return res.status(400).json({ message: err.message });
     }
-    if (!(await audited(req, res, { action: 'PRODUCT_CREATED', resourceType: 'product', resourceId: newProduct._id, branchId: newProduct.branchId, after: newProduct }))) return;
-    res.status(201).json(newProduct);
+    const after = newProduct.toObject();
+    if (!(await audited(req, res, { action: 'PRODUCT_CREATED', resourceType: 'product', resourceId: newProduct._id, branchId: newProduct.branchId, after }))) return;
+    res.status(201).json(after);
 });
 
-// Update a product
+// Editing a product. Drafts and rejected products change straight away (a rejected one
+// goes back to draft). A published product changes straight away only for approvers;
+// anyone else's edits wait in pendingChanges while the app keeps the live version.
+// Showing or hiding (isAvailable) is its own permission and always applies at once.
 app.put('/api/products/:id', requirePermission('products.edit'), async (req, res) => {
     const update = {};
     for (const key of PRODUCT_FIELDS) {
         if (req.body[key] !== undefined) update[key] = req.body[key];
     }
     let before;
-    let updatedProduct;
     try {
         before = await loadScopedProduct(req, res, { lean: true });
         if (!before) return;
@@ -421,24 +412,77 @@ app.put('/api/products/:id', requirePermission('products.edit'), async (req, res
         // sends the whole form back on every save.
         for (const [key, perm] of Object.entries(PRODUCT_FIELD_PERMISSIONS)) {
             if (update[key] === undefined) continue;
-            const same = JSON.stringify(update[key]) === JSON.stringify(before[key]) || Number(update[key]) === before[key];
+            const same = sameValue(update[key], before[key]);
             if (!same && !req.user.permissions.has(perm)) {
                 const what = { 'products.price.edit': 'change prices', 'products.stock.edit': 'change stock', 'products.publish': 'show or hide products' }[perm];
                 return res.status(403).json({ message: `You do not have permission to ${what}.` });
             }
             if (same) delete update[key];
         }
-
-        updatedProduct = await Product.findByIdAndUpdate(req.params.id, { $set: update }, { new: true, runValidators: true });
+        for (const key of Object.keys(update)) {
+            if (sameValue(update[key], before[key])) delete update[key];
+        }
     } catch (err) {
         return res.status(400).json({ message: err.message });
     }
-    const changes = diff(before, updatedProduct);
+
+    const status = Product.statusOf(before);
+    const canApprove = req.user.permissions.has('products.approve');
+
+    // A non-approver editing a live product: propose the changes instead.
+    if (status === 'published' && !canApprove) {
+        const { isAvailable, ...proposed } = update;
+        if (Object.keys(proposed).length && before.pendingChanges && before.pendingBy && String(before.pendingBy) !== String(req.staff._id)) {
+            return res.status(409).json({ message: 'Someone else\'s changes to this product are waiting for review. An approver needs to decide on them first.' });
+        }
+        const set = { updatedBy: req.staff._id };
+        if (isAvailable !== undefined) set.isAvailable = isAvailable;
+        if (Object.keys(proposed).length) {
+            Object.assign(set, { pendingChanges: { ...(before.pendingChanges || {}), ...proposed }, pendingBy: req.staff._id, pendingAt: new Date() });
+        }
+        let updated;
+        try {
+            updated = await Product.findByIdAndUpdate(before._id, { $set: set, $unset: { reviewNote: 1 } }, { new: true, runValidators: true }).lean();
+        } catch (err) {
+            return res.status(400).json({ message: err.message });
+        }
+        if (isAvailable !== undefined && !(await audited(req, res, { action: 'PRODUCT_VISIBILITY_CHANGED', resourceType: 'product', resourceId: before._id, branchId: before.branchId, before: { isAvailable: before.isAvailable }, after: { isAvailable } }))) return;
+        if (Object.keys(proposed).length) {
+            const was = Object.fromEntries(Object.keys(proposed).map((k) => [k, before[k] === undefined ? null : before[k]]));
+            if (!(await audited(req, res, { action: 'PRODUCT_CHANGES_PROPOSED', resourceType: 'product', resourceId: before._id, branchId: before.branchId, before: was, after: proposed }))) return;
+            return res.status(202).json({ ...updated, message: 'Your changes were sent for review. The app keeps showing the current version until they are approved.' });
+        }
+        return res.json(updated);
+    }
+
+    const set = { ...update, updatedBy: req.staff._id };
+    const unset = {};
+    if (status === 'rejected') {
+        set.status = 'draft';
+        unset.reviewNote = 1;
+    }
+    // Changing a submitted product (other than showing or hiding it) takes it out of
+    // review, so nobody approves something that changed after it was submitted.
+    if (status === 'pending_review' && Object.keys(update).some((k) => k !== 'isAvailable')) {
+        set.status = 'draft';
+        Object.assign(unset, { submittedBy: 1, submittedAt: 1 });
+    }
+    let updatedProduct;
+    try {
+        updatedProduct = await Product.findByIdAndUpdate(before._id, { $set: set, ...(Object.keys(unset).length ? { $unset: unset } : {}) }, { new: true, runValidators: true }).lean();
+    } catch (err) {
+        return res.status(400).json({ message: err.message });
+    }
+    const changes = diff(
+        Object.fromEntries(Object.keys(update).map((k) => [k, before[k]])),
+        Object.fromEntries(Object.keys(update).map((k) => [k, updatedProduct[k]]))
+    );
     const changed = Object.keys(changes.after);
     let action = 'PRODUCT_UPDATED';
     if (changed.length && changed.every((k) => k === 'price' || k === 'discountPrice')) action = 'PRODUCT_PRICE_UPDATED';
     else if (changed.length && changed.every((k) => k === 'stock')) action = 'PRODUCT_STOCK_UPDATED';
-    if (changed.length && changed.every((k) => k === 'branchId')) action = 'PRODUCT_BRANCH_CHANGED';
+    else if (changed.length && changed.every((k) => k === 'branchId')) action = 'PRODUCT_BRANCH_CHANGED';
+    else if (changed.length && changed.every((k) => k === 'isAvailable')) action = 'PRODUCT_VISIBILITY_CHANGED';
     if (changed.length && !(await audited(req, res, { action, resourceType: 'product', resourceId: updatedProduct._id, branchId: updatedProduct.branchId, ...changes }))) return;
     res.json(updatedProduct);
 });
@@ -467,7 +511,7 @@ app.get('/api/categories', async (req, res) => {
         if (req.query.hasProducts === 'true') {
             // Find distinct categories that have active products
             const activeProductCategories = await Product.distinct('category', {
-                isDeleted: false,
+                ...Product.LIVE_FILTER,
                 isAvailable: true
             });
 
@@ -620,7 +664,7 @@ async function buildCartResponse(cart) {
   const populatedItems = await Promise.all(
     (cart ? cart.items : []).map(async (item) => {
       const product = await Product.findById(item.productId);
-      if (!product || product.isDeleted) return null;
+      if (!Product.isLive(product)) return null;
       return {
         product: {
           _id: product._id,
@@ -669,8 +713,8 @@ app.post('/api/cart/add', resolveUser({ field: 'userId' }), requireKycAccess, as
     const { productId, quantity = 1 } = req.body;
     if (!productId) return res.status(400).json({ message: 'productId required' });
 
-    const product = await Product.findById(productId);
-    if (!product || product.isDeleted) return res.status(404).json({ message: 'Product not found' });
+    const product = mongoose.isValidObjectId(productId) ? await Product.findById(productId) : null;
+    if (!Product.isLive(product)) return res.status(404).json({ message: 'Product not found' });
 
     let cart = await Cart.findOne({ userId });
     if (!cart) cart = new Cart({ userId, items: [] });
@@ -832,7 +876,7 @@ app.get('/api/wishlist', resolveUser({ field: 'userId' }), requireKycAccess, asy
     const { userId } = req;
     const wishlist = await Wishlist.findOne({ userId });
     const productIds = wishlist ? wishlist.productIds.map((id) => id.toString()) : [];
-    const products = await Product.find({ _id: { $in: productIds }, isDeleted: false });
+    const products = await Product.find({ _id: { $in: productIds }, ...Product.LIVE_FILTER });
     res.json(products);
   } catch (err) {
     res.status(500).json({ message: err.message });

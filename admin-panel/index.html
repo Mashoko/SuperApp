@@ -6,6 +6,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Products - Admin</title>
     <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="ops.css">
+    <link rel="stylesheet" href="products.css">
     <!-- Google Fonts: Inter -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -55,7 +57,7 @@
         <div class="content-wrapper">
             <div class="card">
                 <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px;">
-                    <h2 style="margin: 0;">Add New Product</h2>
+                    <h2 style="margin: 0;" id="formTitle">Add New Product</h2>
                 </div>
 
                 <form id="productForm">
@@ -120,16 +122,19 @@
 
                         <div class="form-group full-width"
                             style="display: flex; justify-content: flex-end; align-items: center; gap: 15px; padding-top: 10px; border-top: 1px solid var(--border-color);">
-                            <label class="toggle-switch">
+                            <label class="toggle-switch" data-requires-permission="products.publish">
                                 <input type="checkbox" id="isAvailable" checked>
                                 <span class="toggle-slider"></span>
-                                <span class="toggle-label">Status: Active</span>
+                                <span class="toggle-label">Shown in the app</span>
                             </label>
                             <div style="flex: 1;"></div>
                             <button type="button" class="btn btn-secondary" id="cancelEdit" style="display:none;"
                                 onclick="resetForm()">Cancel</button>
+                            <button type="button" class="btn btn-secondary" id="draftBtn">Save draft</button>
                             <button type="submit" class="btn" id="submitBtn">Add Product</button>
                         </div>
+
+                        <p id="formMessage" class="form-message full-width" role="status"></p>
 
                         <div class="form-group full-width">
                             <label for="description">Description (Optional)</label>
@@ -143,6 +148,13 @@
                 <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
                     <h2 style="margin: 0;">Current Products</h2>
                     <div style="display: flex; gap: 12px; flex-wrap: wrap;">
+                        <select id="statusFilter" aria-label="Show products by review status" style="width: 200px;">
+                            <option value="">All statuses</option>
+                            <option value="review">Needs review</option>
+                            <option value="draft">Drafts</option>
+                            <option value="published">Published</option>
+                            <option value="rejected">Rejected</option>
+                        </select>
                         <select id="branchFilter" aria-label="Show products from" style="width: 200px;">
                             <option value="">All my branches</option>
                         </select>
@@ -155,7 +167,9 @@
     </div>
 
     <script src="config.js"></script>
-    <script src="app.js?v=5"></script>
+    <script src="kyc-lib.js"></script>
+    <script src="ops-common.js"></script>
+    <script src="app.js?v=6"></script>
     <script>
         const user = JSON.parse(localStorage.getItem('user'));
         if (user) {

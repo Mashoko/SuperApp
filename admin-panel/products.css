@@ -1,0 +1,139 @@
+/* Products page: review status, review notes and the review dialog. Reuses the badge,
+   button and dialog styles from ops.css, which read these colours. */
+
+body {
+    --ops-surface: #FFFFFF;
+    --ops-border: rgba(15, 23, 42, 0.12);
+    --ops-control-border: #8A8A93;
+    --ops-text: #1E293B;
+    --ops-muted: #475569;
+    --ops-subtle: #F1F5F9;
+    --ops-accent: #10B981;
+    --ops-accent-hover: #34D399;
+    --ops-on-accent: #052E16;
+    --ops-focus: #059669;
+    --ops-danger: #B91C1C;
+    --ops-danger-bg: #FEF2F2;
+    --ops-warning-bg: #FFFBEB;
+    --ops-warning: #92400E;
+}
+
+.product-title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.product-title h3 {
+    margin: 0;
+}
+
+.ops-badge-draft {
+    background: var(--ops-subtle);
+    color: var(--ops-muted);
+}
+
+.ops-badge-rejected {
+    background: var(--ops-danger-bg);
+    border-color: #FECACA;
+    color: var(--ops-danger);
+}
+
+/* A note under a product: why it was rejected, or what is waiting for review. */
+.review-note {
+    margin-top: 8px;
+    padding: 8px 12px;
+    border: 1px solid var(--ops-border);
+    border-left: 3px solid var(--ops-warning);
+    border-radius: 4px;
+    background: var(--ops-surface);
+    color: var(--ops-text);
+    font-size: 14px;
+    max-width: 60ch;
+}
+
+.review-note.is-rejected {
+    border-left-color: var(--ops-danger);
+}
+
+.review-note p {
+    margin: 0;
+    color: var(--ops-text) !important;
+    font-size: 14px !important;
+}
+
+.review-changes {
+    margin: 6px 0 0;
+    padding: 0;
+    list-style: none;
+    font-size: 14px;
+}
+
+.review-changes li {
+    overflow-wrap: anywhere;
+}
+
+.review-changes .was {
+    color: var(--ops-muted);
+    text-decoration: line-through;
+}
+
+.product-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 8px;
+}
+
+.product-actions .ops-btn {
+    min-height: 36px;
+    padding: 6px 12px;
+    font-size: 14px;
+}
+
+.form-message {
+    margin: 0;
+    font-size: 15px;
+    color: var(--ops-text);
+}
+
+.form-message:empty {
+    display: none;
+}
+
+.form-message.is-error {
+    color: var(--ops-danger);
+}
+
+.review-reason {
+    width: 100%;
+    min-height: 96px;
+    padding: 8px 12px;
+    border: 1px solid var(--ops-control-border);
+    border-radius: 6px;
+    font: inherit;
+    font-size: 16px;
+    box-sizing: border-box;
+}
+
+/* Keep "Shown in the app" on one line next to its switch. */
+.toggle-slider {
+    flex-shrink: 0;
+}
+
+.toggle-label {
+    white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+    #productForm .form-group.full-width:has(#submitBtn) {
+        flex-wrap: wrap;
+    }
+}
+
+@media (pointer: coarse) {
+    .product-actions .ops-btn {
+        min-height: 44px;
+    }
+}

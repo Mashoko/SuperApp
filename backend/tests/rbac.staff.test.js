@@ -92,11 +92,12 @@ describe('product permissions on the server', () => {
   });
   const save = (token, body) => request(app).put(`/api/products/${product._id}`).set(bearer(token)).send(body);
 
-  test('catalogue editor can edit details when the form sends the same price and stock back', async () => {
+  test('catalogue editor can propose details when the form sends the same price and stock back', async () => {
     const { token } = await createStaff('catalogue_editor');
     const res = await save(token, { name: 'Brown bread', price: 2, stock: 10 });
-    expect(res.status).toBe(200);
-    expect(res.body.name).toBe('Brown bread');
+    expect(res.status).toBe(202);
+    expect(res.body.name).toBe('Bread');
+    expect(res.body.pendingChanges).toEqual({ name: 'Brown bread' });
   });
 
   test('catalogue editor cannot change the price or the stock', async () => {
