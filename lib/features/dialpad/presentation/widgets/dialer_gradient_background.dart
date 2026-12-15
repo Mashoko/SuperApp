@@ -12,9 +12,9 @@ class DialerGradientBackground extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      decoration: const BoxDecoration(
-        gradient: WunzaColors.dialerBackgroundGradient,
-      ),
+      decoration: context.isDark
+          ? BoxDecoration(color: AppColors.dark.page)
+          : const BoxDecoration(gradient: WunzaColors.dialerBackgroundGradient),
       child: child,
     );
   }
@@ -37,7 +37,8 @@ class GlassPanelContainer extends StatelessWidget {
     return Container(
       margin: margin,
       decoration: BoxDecoration(
-        color: WunzaColors.dialerPanelFill,
+        color: context.isDark ? AppColors.dark.surface : WunzaColors.dialerPanelFill,
+        border: context.isDark ? Border.all(color: AppColors.dark.border) : null,
         borderRadius: BorderRadius.circular(32),
       ),
       clipBehavior: Clip.antiAlias,

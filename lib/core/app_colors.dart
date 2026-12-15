@@ -290,4 +290,7 @@ extension AppColorsContext on BuildContext {
   AppColors get colors => Theme.of(this).extension<AppColors>() ?? AppColors.light;
 
   bool get isDark => Theme.of(this).brightness == Brightness.dark;
+
+  /// Keeps a screen's existing light colour and uses [dark] in dark mode.
+  Color lightOr(Color light, Color dark) => isDark ? dark : light;
 }

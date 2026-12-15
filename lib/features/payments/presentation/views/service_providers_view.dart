@@ -23,11 +23,11 @@ class ServiceProvidersView extends StatelessWidget {
         children: [
           // Background
           Container(
-            decoration: const BoxDecoration(
+            decoration: BoxDecoration(
               gradient: LinearGradient(
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
-                colors: [Color(0xFFE0E7FF), Color(0xFFF3F4F6)],
+                colors: context.isDark ? [AppColors.dark.page, AppColors.dark.page] : const [Color(0xFFE0E7FF), Color(0xFFF3F4F6)],
               ),
             ),
           ),
@@ -97,7 +97,7 @@ class ServiceProvidersView extends StatelessWidget {
               height: 60,
               padding: const EdgeInsets.all(8),
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: context.lightOr(Colors.white, AppColors.dark.card),
                 shape: BoxShape.circle,
                 boxShadow: [
                   BoxShadow(
@@ -133,13 +133,13 @@ class ServiceProvidersView extends StatelessWidget {
                     "Pay bill or top up",
                     style: TextStyle(
                       fontSize: 12,
-                      color: Colors.grey[600],
+                      color: context.lightOr(Colors.grey[600]!, AppColors.dark.textSecondary),
                     ),
                   ),
                 ],
               ),
             ),
-            Icon(Icons.arrow_forward_ios, size: 16, color: Colors.grey[400]),
+            Icon(Icons.arrow_forward_ios, size: 16, color: context.lightOr(Colors.grey[400]!, AppColors.dark.textMuted)),
           ],
         ),
       ),

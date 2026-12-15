@@ -46,13 +46,13 @@ class _CallHistoryViewState extends State<CallHistoryView> {
       length: 4,
       child: Scaffold(
         extendBodyBehindAppBar: true, 
-        backgroundColor: Colors.white,
+        backgroundColor: context.lightOr(Colors.white, AppColors.dark.surface),
         appBar: AppBar(
-          title: const Text("Call History", style: TextStyle(color: Colors.black)),
+          title: Text("Call History", style: TextStyle(color: context.lightOr(Colors.black, AppColors.dark.text))),
           backgroundColor: Colors.transparent, // Transparent for glass effect
           elevation: 0,
           leading: IconButton(
-            icon: const Icon(Icons.arrow_back, color: Colors.black),
+            icon: Icon(Icons.arrow_back, color: context.lightOr(Colors.black, AppColors.dark.text)),
             onPressed: () => Navigator.pushNamedAndRemoveUntil(context, Routes.home, (route) => false),
           ),
         ),
@@ -76,14 +76,14 @@ class _CallHistoryViewState extends State<CallHistoryView> {
                       ),
                       child: TabBar(
                         indicator: BoxDecoration(
-                          color: Colors.white, // Active tab bubble
+                          color: context.lightOr(Colors.white, AppColors.dark.card), // Active tab bubble
                           borderRadius: BorderRadius.circular(25),
-                          boxShadow: const [
-                             BoxShadow(color: Colors.black12, blurRadius: 4, offset: Offset(0, 2))
+                          boxShadow: [
+                             BoxShadow(color: context.lightOr(Colors.black12, AppColors.dark.border), blurRadius: 4, offset: Offset(0, 2))
                           ]
                         ),
                         labelColor: WunzaColors.indigo,
-                        unselectedLabelColor: Colors.grey.shade600,
+                        unselectedLabelColor: context.lightOr(Colors.grey.shade600, AppColors.dark.textSecondary),
                         labelStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
                         tabs: const [
                            Tab(text: "All"),
@@ -103,14 +103,14 @@ class _CallHistoryViewState extends State<CallHistoryView> {
                Container(
                 margin: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
-                  color: Colors.grey.shade100, // Light grey background
+                  color: context.lightOr(Colors.grey.shade100, AppColors.dark.inset), // Light grey background
                   borderRadius: BorderRadius.circular(24), // Pill shape
                   // No box shadow for a cleaner, flatter look
                 ),
                 child: TextField(
                   controller: _searchController,
-                  decoration: const InputDecoration(
-                    prefixIcon: Icon(Icons.search, color: Colors.grey),
+                  decoration: InputDecoration(
+                    prefixIcon: Icon(Icons.search, color: context.lightOr(Colors.grey, AppColors.dark.textSecondary)),
                     hintText: "Search calls...",
                     border: InputBorder.none,
                     contentPadding: EdgeInsets.symmetric(horizontal: 20, vertical: 14),
@@ -153,8 +153,8 @@ class _CallHistoryViewState extends State<CallHistoryView> {
             backgroundColor: Colors.transparent,
             builder: (context) => Container(
               height: MediaQuery.of(context).size.height * 0.9, 
-              decoration: const BoxDecoration(
-                color: Colors.white,
+              decoration: BoxDecoration(
+                color: context.lightOr(Colors.white, AppColors.dark.card),
                 borderRadius: BorderRadius.vertical(top: Radius.circular(30)),
               ),
               child: const DialPadScreen(),
@@ -202,11 +202,11 @@ class _CallHistoryViewState extends State<CallHistoryView> {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(Icons.history, size: 64, color: Colors.grey[400]),
+            Icon(Icons.history, size: 64, color: context.lightOr(Colors.grey[400]!, AppColors.dark.textMuted)),
             const SizedBox(height: 16),
             Text(
               "No calls found",
-              style: TextStyle(color: Colors.grey[600], fontSize: 18),
+              style: TextStyle(color: context.lightOr(Colors.grey[600]!, AppColors.dark.textSecondary), fontSize: 18),
             ),
           ],
         ),
@@ -242,10 +242,10 @@ class _CallHistoryViewState extends State<CallHistoryView> {
               padding: const EdgeInsets.symmetric(vertical: 16),
               child: Text(
                 dateKey,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 14,
                   fontWeight: FontWeight.bold,
-                  color: Colors.grey,
+                  color: context.lightOr(Colors.grey, AppColors.dark.textSecondary),
                 ),
               ),
             ),

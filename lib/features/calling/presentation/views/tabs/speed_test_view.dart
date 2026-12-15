@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:mvvm_sip_demo/core/app_colors.dart';
 
 class SpeedTestView extends StatelessWidget {
   const SpeedTestView({super.key});
@@ -12,7 +13,7 @@ class SpeedTestView extends StatelessWidget {
           Icon(
             Icons.speed,
             size: 80,
-            color: Colors.grey[300],
+            color: context.lightOr(Colors.grey[300]!, AppColors.dark.border),
           ),
           const SizedBox(height: 16),
           Text(
@@ -20,7 +21,7 @@ class SpeedTestView extends StatelessWidget {
             style: TextStyle(
               fontSize: 24,
               fontWeight: FontWeight.bold,
-              color: Colors.grey[400],
+              color: context.lightOr(Colors.grey[400]!, AppColors.dark.textMuted),
             ),
           ),
           const SizedBox(height: 8),
@@ -28,7 +29,7 @@ class SpeedTestView extends StatelessWidget {
             'Coming Soon',
             style: TextStyle(
               fontSize: 16,
-              color: Colors.grey[400],
+              color: context.lightOr(Colors.grey[400]!, AppColors.dark.textMuted),
             ),
           ),
         ],

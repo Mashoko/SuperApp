@@ -78,11 +78,11 @@ class _RegistrationViewState extends State<RegistrationView>
               children: [
                  // Global Background
                 Container(
-                  decoration: const BoxDecoration(
+                  decoration: BoxDecoration(
                     gradient: LinearGradient(
                       begin: Alignment.topCenter,
                       end: Alignment.bottomCenter,
-                      colors: [Color(0xFFE0E7FF), Color(0xFFF3F4F6)],
+                      colors: context.isDark ? [AppColors.dark.page, AppColors.dark.page] : const [Color(0xFFE0E7FF), Color(0xFFF3F4F6)],
                     ),
                   ),
                 ),
@@ -94,7 +94,7 @@ class _RegistrationViewState extends State<RegistrationView>
                     height: 300,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      color: WunzaColors.indigo.withValues(alpha: 0.2),
+                      color: context.isDark ? Colors.transparent : WunzaColors.indigo.withValues(alpha: 0.2),
                     ),
                   ),
                 ),
@@ -106,7 +106,7 @@ class _RegistrationViewState extends State<RegistrationView>
                     height: 200,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      color: WunzaColors.blueAccent.withValues(alpha: 0.15),
+                      color: context.isDark ? Colors.transparent : WunzaColors.blueAccent.withValues(alpha: 0.15),
                     ),
                   ),
                 ),
@@ -156,9 +156,9 @@ class _RegistrationViewState extends State<RegistrationView>
           style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
         ),
         const SizedBox(height: 10),
-        const Text(
+        Text(
           "We will send you a verification code via WhatsApp.",
-          style: TextStyle(fontSize: 16, color: Colors.grey),
+          style: TextStyle(fontSize: 16, color: context.lightOr(Colors.grey, AppColors.dark.textSecondary)),
         ),
         const SizedBox(height: 30),
         TextField(

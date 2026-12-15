@@ -1,6 +1,7 @@
 // ignore_for_file: use_build_context_synchronously
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:mvvm_sip_demo/core/app_colors.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -245,11 +246,11 @@ class _MainScreenState extends State<_MainScreen> {
     setState(() => _searchResults = results);
   }
 
-  Color _bg(bool isDark)      => isDark ? const Color(0xFF0D1117) : const Color(0xFFF4F6FA);
-  Color _card(bool isDark)    => isDark ? const Color(0xFF161B22) : Colors.white;
+  Color _bg(bool isDark)      => isDark ? AppColors.dark.page : const Color(0xFFF4F6FA);
+  Color _card(bool isDark)    => isDark ? AppColors.dark.card : Colors.white;
   Color _text(bool isDark)    => isDark ? Colors.white : const Color(0xFF1A1A2E);
-  Color _sub(bool isDark)     => isDark ? Colors.white54 : Colors.black54;
-  Color _border(bool isDark)  => isDark ? Colors.white12 : Colors.black12;
+  Color _sub(bool isDark)     => isDark ? AppColors.dark.textSecondary : Colors.black54;
+  Color _border(bool isDark)  => isDark ? AppColors.dark.border : Colors.black12;
 
   @override
   Widget build(BuildContext context) {
@@ -337,7 +338,7 @@ class _MainScreenState extends State<_MainScreen> {
                   ? IconButton(icon: Icon(Icons.clear, color: _sub(d)), onPressed: () { _searchCtrl.clear(); })
                   : null,
               filled: true,
-              fillColor: d ? Colors.white.withValues(alpha: 0.07) : const Color(0xFFF0F3FA),
+              fillColor: d ? AppColors.dark.card : const Color(0xFFF0F3FA),
               border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
               contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
             ),
@@ -354,11 +355,11 @@ class _MainScreenState extends State<_MainScreen> {
                   child: Container(
                     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                     decoration: BoxDecoration(
-                      color: d ? Colors.white.withValues(alpha: 0.08) : const Color(0xFFE8EEFF),
+                      color: d ? AppColors.dark.card : const Color(0xFFE8EEFF),
                       borderRadius: BorderRadius.circular(20),
-                      border: Border.all(color: d ? Colors.white12 : const Color(0xFFBBC8F5)),
+                      border: Border.all(color: d ? AppColors.dark.border : const Color(0xFFBBC8F5)),
                     ),
-                    child: Text(s, style: TextStyle(fontSize: 12, color: d ? Colors.white70 : const Color(0xFF3558CD))),
+                    child: Text(s, style: TextStyle(fontSize: 12, color: d ? AppColors.dark.textSecondary : const Color(0xFF3558CD))),
                   ),
                 )).toList(),
             ),
@@ -462,9 +463,9 @@ class _MainScreenState extends State<_MainScreen> {
         margin: const EdgeInsets.only(bottom: 8),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         decoration: BoxDecoration(
-          color: d ? Colors.white.withValues(alpha: 0.05) : Colors.white,
+          color: d ? AppColors.dark.card : Colors.white,
           borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: d ? Colors.white10 : Colors.black.withValues(alpha: 0.06)),
+          border: Border.all(color: d ? AppColors.dark.border : Colors.black.withValues(alpha: 0.06)),
         ),
         child: Row(children: [
           Container(width: 38, height: 38, decoration: BoxDecoration(color: faqCategoryStyle(cat.title).color.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(10)),
@@ -544,7 +545,7 @@ class _MainScreenState extends State<_MainScreen> {
                   color: d ? Colors.white : Colors.red.shade900, fontSize: 13)),
               const SizedBox(height: 2),
               Text('Freeze account, report fraud & more', style: TextStyle(fontSize: 12,
-                  color: d ? Colors.white60 : Colors.red.shade700)),
+                  color: d ? AppColors.dark.textSecondary : Colors.red.shade700)),
             ])),
             Container(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                 decoration: BoxDecoration(color: const Color(0xFFE53935), borderRadius: BorderRadius.circular(20)),
@@ -610,15 +611,15 @@ class _ReportProblemScreenState extends State<_ReportProblemScreen> {
     setState(() { _submitting = false; _submitted = true; });
   }
 
-  Color _card(bool d) => d ? const Color(0xFF161B22) : Colors.white;
+  Color _card(bool d) => d ? AppColors.dark.card : Colors.white;
   Color _text(bool d) => d ? Colors.white : const Color(0xFF1A1A2E);
-  Color _sub(bool d)  => d ? Colors.white54 : Colors.black54;
+  Color _sub(bool d)  => d ? AppColors.dark.textSecondary : Colors.black54;
 
   @override
   Widget build(BuildContext context) {
     final d = widget.isDark;
     return Scaffold(
-      backgroundColor: d ? const Color(0xFF0D1117) : const Color(0xFFF4F6FA),
+      backgroundColor: d ? AppColors.dark.page : const Color(0xFFF4F6FA),
       appBar: AppBar(
         backgroundColor: _card(d), elevation: 0,
         leading: IconButton(icon: Icon(Icons.arrow_back_ios, color: _text(d), size: 20), onPressed: widget.onBack),
@@ -639,7 +640,7 @@ class _ReportProblemScreenState extends State<_ReportProblemScreen> {
                 onSelected: (_) => setState(() => _serviceIdx = i),
                 selectedColor: const Color(0xFF185FA5),
                 labelStyle: TextStyle(color: _serviceIdx == i ? Colors.white : _sub(d), fontSize: 13),
-                backgroundColor: d ? Colors.white.withValues(alpha: 0.07) : const Color(0xFFF0F3FA),
+                backgroundColor: d ? AppColors.dark.card : const Color(0xFFF0F3FA),
                 side: BorderSide(color: _serviceIdx == i ? const Color(0xFF185FA5) : Colors.transparent),
               )),
             ),
@@ -652,9 +653,9 @@ class _ReportProblemScreenState extends State<_ReportProblemScreen> {
                 hintText: 'Tell us what happened in detail...',
                 hintStyle: TextStyle(color: _sub(d)),
                 filled: true,
-                fillColor: d ? Colors.white.withValues(alpha: 0.07) : Colors.white,
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide(color: d ? Colors.white12 : Colors.black12)),
-                enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide(color: d ? Colors.white12 : Colors.black12)),
+                fillColor: d ? AppColors.dark.card : Colors.white,
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide(color: d ? AppColors.dark.border : Colors.black12)),
+                enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide(color: d ? AppColors.dark.border : Colors.black12)),
                 focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: Color(0xFF185FA5), width: 2)),
               ),
               validator: (v) => (v == null || v.trim().isEmpty) ? 'Please describe your issue' : null,
@@ -700,15 +701,15 @@ class _ReportProblemScreenState extends State<_ReportProblemScreen> {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: d ? Colors.white.withValues(alpha: 0.05) : const Color(0xFFF0F4FF),
+        color: d ? AppColors.dark.card : const Color(0xFFF0F4FF),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: d ? Colors.white10 : const Color(0xFFBBC8F5)),
+        border: Border.all(color: d ? AppColors.dark.border : const Color(0xFFBBC8F5)),
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
           const Icon(Icons.info_outline, size: 16, color: Color(0xFF185FA5)),
           const SizedBox(width: 8),
-          Text('Auto-attached diagnostics', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: d ? Colors.white70 : const Color(0xFF185FA5))),
+          Text('Auto-attached diagnostics', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: d ? AppColors.dark.textSecondary : const Color(0xFF185FA5))),
         ]),
         const SizedBox(height: 8),
         _InfoRow(label: 'App Version', value: _kAppVersion, isDark: d),
@@ -729,7 +730,7 @@ class _ReportProblemScreenState extends State<_ReportProblemScreen> {
         Text('Report Submitted', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: d ? Colors.white : Colors.black87)),
         const SizedBox(height: 12),
         Text('We have received your report and will respond within 24 hours. You can track progress in My Tickets.',
-            textAlign: TextAlign.center, style: TextStyle(color: d ? Colors.white54 : Colors.black54, height: 1.5)),
+            textAlign: TextAlign.center, style: TextStyle(color: d ? AppColors.dark.textSecondary : Colors.black54, height: 1.5)),
         const SizedBox(height: 28),
         SizedBox(width: double.infinity, height: 50, child: OutlinedButton(
           onPressed: widget.onBack,
@@ -750,14 +751,14 @@ class _MyTicketsScreen extends StatelessWidget {
   final void Function(_Ticket) onTap;
   const _MyTicketsScreen({required this.isDark, required this.onBack, required this.tickets, required this.onTap});
 
-  Color _card(bool d) => d ? const Color(0xFF161B22) : Colors.white;
+  Color _card(bool d) => d ? AppColors.dark.card : Colors.white;
   Color _text(bool d) => d ? Colors.white : const Color(0xFF1A1A2E);
-  Color _sub(bool d)  => d ? Colors.white54 : Colors.black54;
+  Color _sub(bool d)  => d ? AppColors.dark.textSecondary : Colors.black54;
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: isDark ? const Color(0xFF0D1117) : const Color(0xFFF4F6FA),
+      backgroundColor: isDark ? AppColors.dark.page : const Color(0xFFF4F6FA),
       appBar: AppBar(
         backgroundColor: _card(isDark), elevation: 0,
         leading: IconButton(icon: Icon(Icons.arrow_back_ios, color: _text(isDark), size: 20), onPressed: onBack),
@@ -791,16 +792,16 @@ class _TicketDetailScreen extends StatelessWidget {
     final d = isDark;
     final (color, label, icon) = _ticketStatusMeta(ticket.status);
     return Scaffold(
-      backgroundColor: d ? const Color(0xFF0D1117) : const Color(0xFFF4F6FA),
+      backgroundColor: d ? AppColors.dark.page : const Color(0xFFF4F6FA),
       appBar: AppBar(
-        backgroundColor: d ? const Color(0xFF161B22) : Colors.white, elevation: 0,
+        backgroundColor: d ? AppColors.dark.card : Colors.white, elevation: 0,
         leading: IconButton(icon: Icon(Icons.arrow_back_ios, color: d ? Colors.white : Colors.black87, size: 20), onPressed: onBack),
         title: Text(ticket.id, style: TextStyle(color: d ? Colors.white : Colors.black87, fontWeight: FontWeight.w600)),
         centerTitle: true,
       ),
       body: ListView(padding: const EdgeInsets.all(20), children: [
         Container(padding: const EdgeInsets.all(20),
-          decoration: BoxDecoration(color: d ? const Color(0xFF161B22) : Colors.white, borderRadius: BorderRadius.circular(16)),
+          decoration: BoxDecoration(color: d ? AppColors.dark.card : Colors.white, borderRadius: BorderRadius.circular(16)),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
               Expanded(child: Text(ticket.title, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: d ? Colors.white : Colors.black87))),
@@ -813,8 +814,8 @@ class _TicketDetailScreen extends StatelessWidget {
                   ])),
             ]),
             const SizedBox(height: 8),
-            Text('Category: ${ticket.category}', style: TextStyle(fontSize: 13, color: d ? Colors.white54 : Colors.black54)),
-            Text('Updated: ${_formatDate(ticket.updatedAt)}', style: TextStyle(fontSize: 13, color: d ? Colors.white54 : Colors.black54)),
+            Text('Category: ${ticket.category}', style: TextStyle(fontSize: 13, color: d ? AppColors.dark.textSecondary : Colors.black54)),
+            Text('Updated: ${_formatDate(ticket.updatedAt)}', style: TextStyle(fontSize: 13, color: d ? AppColors.dark.textSecondary : Colors.black54)),
           ]),
         ),
         const SizedBox(height: 20),
@@ -847,9 +848,9 @@ class _SystemStatusScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final d = isDark;
     return Scaffold(
-      backgroundColor: d ? const Color(0xFF0D1117) : const Color(0xFFF4F6FA),
+      backgroundColor: d ? AppColors.dark.page : const Color(0xFFF4F6FA),
       appBar: AppBar(
-        backgroundColor: d ? const Color(0xFF161B22) : Colors.white, elevation: 0,
+        backgroundColor: d ? AppColors.dark.card : Colors.white, elevation: 0,
         leading: IconButton(icon: Icon(Icons.arrow_back_ios, color: d ? Colors.white : Colors.black87, size: 20), onPressed: onBack),
         title: Text('System Status', style: TextStyle(color: d ? Colors.white : Colors.black87, fontWeight: FontWeight.w600, fontSize: 18)),
         centerTitle: true,
@@ -864,7 +865,7 @@ class _SystemStatusScreen extends StatelessWidget {
             const SizedBox(width: 12),
             Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text('All Systems Operational', style: TextStyle(fontWeight: FontWeight.bold, color: d ? Colors.white : Colors.black87)),
-              Text('Last checked: ${DateTime.now().hour}:${DateTime.now().minute.toString().padLeft(2, '0')}', style: TextStyle(fontSize: 12, color: d ? Colors.white54 : Colors.black54)),
+              Text('Last checked: ${DateTime.now().hour}:${DateTime.now().minute.toString().padLeft(2, '0')}', style: TextStyle(fontSize: 12, color: d ? AppColors.dark.textSecondary : Colors.black54)),
             ]),
           ]),
         ),
@@ -872,7 +873,7 @@ class _SystemStatusScreen extends StatelessWidget {
           final (color, label, _) = _statusMeta(svc.status);
           return Container(
             margin: const EdgeInsets.only(bottom: 8), padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-            decoration: BoxDecoration(color: d ? const Color(0xFF161B22) : Colors.white, borderRadius: BorderRadius.circular(14)),
+            decoration: BoxDecoration(color: d ? AppColors.dark.card : Colors.white, borderRadius: BorderRadius.circular(14)),
             child: Row(children: [
               Container(width: 38, height: 38,
                   decoration: BoxDecoration(color: const Color(0xFF185FA5).withValues(alpha: 0.1), borderRadius: BorderRadius.circular(10)),
@@ -901,9 +902,9 @@ class _EmergencyScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final d = isDark;
     return Scaffold(
-      backgroundColor: d ? const Color(0xFF0D1117) : const Color(0xFFF4F6FA),
+      backgroundColor: d ? AppColors.dark.page : const Color(0xFFF4F6FA),
       appBar: AppBar(
-        backgroundColor: d ? const Color(0xFF161B22) : Colors.white, elevation: 0,
+        backgroundColor: d ? AppColors.dark.card : Colors.white, elevation: 0,
         leading: IconButton(icon: Icon(Icons.arrow_back_ios, color: d ? Colors.white : Colors.black87, size: 20), onPressed: onBack),
         title: Text('Emergency', style: TextStyle(color: const Color(0xFFE53935), fontWeight: FontWeight.w700, fontSize: 18)),
         centerTitle: true,
@@ -916,7 +917,7 @@ class _EmergencyScreen extends StatelessWidget {
             const Icon(Icons.warning_amber_outlined, color: Color(0xFFE53935), size: 24),
             const SizedBox(width: 12),
             Expanded(child: Text('Select the appropriate action below. Your account may be temporarily restricted to protect your funds.',
-                style: TextStyle(fontSize: 13, color: d ? Colors.white70 : Colors.black87, height: 1.4))),
+                style: TextStyle(fontSize: 13, color: d ? AppColors.dark.textSecondary : Colors.black87, height: 1.4))),
           ]),
         ),
         ..._emergencyActions.map((a) => _EmergencyCard(icon: a.icon, label: a.label, subtitle: a.subtitle, color: a.color, isDark: d)),
@@ -939,16 +940,16 @@ class _FaqCategoryScreen extends StatelessWidget {
   final FaqCategory category;
   const _FaqCategoryScreen({required this.isDark, required this.onBack, required this.category});
 
-  Color _card(bool d) => d ? const Color(0xFF161B22) : Colors.white;
+  Color _card(bool d) => d ? AppColors.dark.card : Colors.white;
   Color _text(bool d) => d ? Colors.white : const Color(0xFF1A1A2E);
-  Color _sub(bool d)  => d ? Colors.white54 : Colors.black54;
+  Color _sub(bool d)  => d ? AppColors.dark.textSecondary : Colors.black54;
 
   @override
   Widget build(BuildContext context) {
     final d = isDark;
     final style = faqCategoryStyle(category.title);
     return Scaffold(
-      backgroundColor: d ? const Color(0xFF0D1117) : const Color(0xFFF4F6FA),
+      backgroundColor: d ? AppColors.dark.page : const Color(0xFFF4F6FA),
       appBar: AppBar(
         backgroundColor: _card(d), elevation: 0,
         leading: IconButton(icon: Icon(Icons.arrow_back_ios, color: _text(d), size: 20), onPressed: onBack),
@@ -1003,9 +1004,9 @@ class _ServiceHelpScreen extends StatelessWidget {
         .firstOrNull;
 
     return Scaffold(
-      backgroundColor: d ? const Color(0xFF0D1117) : const Color(0xFFF4F6FA),
+      backgroundColor: d ? AppColors.dark.page : const Color(0xFFF4F6FA),
       appBar: AppBar(
-        backgroundColor: d ? const Color(0xFF161B22) : Colors.white, elevation: 0,
+        backgroundColor: d ? AppColors.dark.card : Colors.white, elevation: 0,
         leading: IconButton(icon: Icon(Icons.arrow_back_ios, color: d ? Colors.white : Colors.black87, size: 20), onPressed: onBack),
         title: Text('${service.name} Help', style: TextStyle(color: d ? Colors.white : Colors.black87, fontWeight: FontWeight.w600, fontSize: 18)),
         centerTitle: true,
@@ -1105,7 +1106,7 @@ class _QuickActionCard extends StatelessWidget {
           Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(label, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: d ? Colors.white : Colors.black87, height: 1.3)),
             const SizedBox(height: 2),
-            Text(sub, style: TextStyle(fontSize: 10, color: d ? Colors.white38 : Colors.black38)),
+            Text(sub, style: TextStyle(fontSize: 10, color: d ? AppColors.dark.textMuted : Colors.black38)),
           ]),
         ]),
       ),
@@ -1127,9 +1128,9 @@ class _ServiceRow extends StatelessWidget {
         margin: const EdgeInsets.only(bottom: 10),
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
-          color: d ? const Color(0xFF161B22) : Colors.white,
+          color: d ? AppColors.dark.card : Colors.white,
           borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: d ? Colors.white10 : Colors.black.withValues(alpha: 0.06)),
+          border: Border.all(color: d ? AppColors.dark.border : Colors.black.withValues(alpha: 0.06)),
         ),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
@@ -1137,7 +1138,7 @@ class _ServiceRow extends StatelessWidget {
                 child: Icon(service.icon, color: service.color, size: 20)),
             const SizedBox(width: 12),
             Expanded(child: Text(service.name, style: TextStyle(fontWeight: FontWeight.w700, color: d ? Colors.white : Colors.black87))),
-            Icon(Icons.chevron_right, color: d ? Colors.white38 : Colors.black38, size: 20),
+            Icon(Icons.chevron_right, color: d ? AppColors.dark.textMuted : Colors.black38, size: 20),
           ]),
           const SizedBox(height: 10),
           Wrap(spacing: 6, runSpacing: 6, children: service.topics.take(4).map((t) =>
@@ -1167,7 +1168,7 @@ class _ContactChip extends StatelessWidget {
                 border: Border.all(color: color.withValues(alpha: 0.25))),
             child: Icon(icon, color: color, size: 24)),
         const SizedBox(height: 6),
-        Text(label, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w500, color: isDark ? Colors.white70 : Colors.black87)),
+        Text(label, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w500, color: isDark ? AppColors.dark.textSecondary : Colors.black87)),
       ]),
     );
   }
@@ -1186,15 +1187,15 @@ class _TicketCard extends StatelessWidget {
       onTap: onTap,
       child: Container(
         padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(color: d ? const Color(0xFF161B22) : Colors.white, borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: d ? Colors.white10 : Colors.black.withValues(alpha: 0.06))),
+        decoration: BoxDecoration(color: d ? AppColors.dark.card : Colors.white, borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: d ? AppColors.dark.border : Colors.black.withValues(alpha: 0.06))),
         child: Row(children: [
           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(ticket.id, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: const Color(0xFF185FA5))),
             const SizedBox(height: 4),
             Text(ticket.title, style: TextStyle(fontWeight: FontWeight.w600, color: d ? Colors.white : Colors.black87)),
             const SizedBox(height: 4),
-            Text(_formatDate(ticket.updatedAt), style: TextStyle(fontSize: 12, color: d ? Colors.white38 : Colors.black38)),
+            Text(_formatDate(ticket.updatedAt), style: TextStyle(fontSize: 12, color: d ? AppColors.dark.textMuted : Colors.black38)),
           ])),
           Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
               decoration: BoxDecoration(color: color.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(20)),
@@ -1223,7 +1224,7 @@ class _EmergencyCard extends StatelessWidget {
       child: Container(
         margin: const EdgeInsets.only(bottom: 10), padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          color: d ? const Color(0xFF161B22) : Colors.white,
+          color: d ? AppColors.dark.card : Colors.white,
           borderRadius: BorderRadius.circular(14),
           border: Border.all(color: color.withValues(alpha: 0.25)),
         ),
@@ -1234,7 +1235,7 @@ class _EmergencyCard extends StatelessWidget {
           const SizedBox(width: 14),
           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(label, style: TextStyle(fontWeight: FontWeight.w700, color: d ? Colors.white : Colors.black87)),
-            Text(subtitle, style: TextStyle(fontSize: 12, color: d ? Colors.white54 : Colors.black54)),
+            Text(subtitle, style: TextStyle(fontSize: 12, color: d ? AppColors.dark.textSecondary : Colors.black54)),
           ])),
           Icon(Icons.chevron_right, color: color, size: 20),
         ]),
@@ -1255,8 +1256,8 @@ class _AttachBtn extends StatelessWidget {
       icon: Icon(icon, size: 16),
       label: Text(label, style: const TextStyle(fontSize: 12)),
       style: OutlinedButton.styleFrom(
-        foregroundColor: isDark ? Colors.white70 : Colors.black54,
-        side: BorderSide(color: isDark ? Colors.white24 : Colors.black26),
+        foregroundColor: isDark ? AppColors.dark.textSecondary : Colors.black54,
+        side: BorderSide(color: isDark ? AppColors.dark.border : Colors.black26),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
         padding: const EdgeInsets.symmetric(vertical: 10),
       ),
@@ -1272,8 +1273,8 @@ class _InfoRow extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 2),
     child: Row(children: [
-      SizedBox(width: 96, child: Text(label, style: TextStyle(fontSize: 12, color: isDark ? Colors.white38 : Colors.black38))),
-      Expanded(child: Text(value, style: TextStyle(fontSize: 12, color: isDark ? Colors.white70 : Colors.black87))),
+      SizedBox(width: 96, child: Text(label, style: TextStyle(fontSize: 12, color: isDark ? AppColors.dark.textMuted : Colors.black38))),
+      Expanded(child: Text(value, style: TextStyle(fontSize: 12, color: isDark ? AppColors.dark.textSecondary : Colors.black87))),
     ]),
   );
 }
@@ -1295,7 +1296,7 @@ class _TimelineItem extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: 16),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text(label, style: TextStyle(fontWeight: FontWeight.w600, color: isDark ? Colors.white : Colors.black87)),
-        Text(sub, style: TextStyle(fontSize: 12, color: isDark ? Colors.white38 : Colors.black38)),
+        Text(sub, style: TextStyle(fontSize: 12, color: isDark ? AppColors.dark.textMuted : Colors.black38)),
       ]),
     )),
   ]);
@@ -1323,7 +1324,7 @@ class _RatingWidgetState extends State<_RatingWidget> {
     }
     return Container(
       padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(color: widget.isDark ? const Color(0xFF161B22) : const Color(0xFFF8F9FA), borderRadius: BorderRadius.circular(14)),
+      decoration: BoxDecoration(color: widget.isDark ? AppColors.dark.card : const Color(0xFFF8F9FA), borderRadius: BorderRadius.circular(14)),
       child: Column(children: [
         Text('Rate your support experience', style: TextStyle(fontWeight: FontWeight.w600, color: widget.isDark ? Colors.white : Colors.black87)),
         const SizedBox(height: 12),
@@ -1337,7 +1338,7 @@ class _RatingWidgetState extends State<_RatingWidget> {
               ? const Icon(Icons.check_circle, color: Color(0xFF4CAF50), size: 20)
               : GestureDetector(onTap: () => setState(() => _resolved = true), child: const Icon(Icons.radio_button_unchecked, color: Colors.grey, size: 20)),
           const SizedBox(width: 8),
-          Text('Issue resolved', style: TextStyle(color: widget.isDark ? Colors.white70 : Colors.black87)),
+          Text('Issue resolved', style: TextStyle(color: widget.isDark ? AppColors.dark.textSecondary : Colors.black87)),
         ]),
         const SizedBox(height: 12),
         ElevatedButton(
@@ -1410,11 +1411,11 @@ void _showEmergencyConfirm(BuildContext context, String action, bool isDark) {
   showDialog(
     context: context,
     builder: (_) => AlertDialog(
-      backgroundColor: isDark ? const Color(0xFF161B22) : Colors.white,
+      backgroundColor: isDark ? AppColors.dark.card : Colors.white,
       title: Text('Confirm: $action', style: TextStyle(color: isDark ? Colors.white : Colors.black87)),
-      content: Text('This action will immediately affect your account. Continue?', style: TextStyle(color: isDark ? Colors.white54 : Colors.black54)),
+      content: Text('This action will immediately affect your account. Continue?', style: TextStyle(color: isDark ? AppColors.dark.textSecondary : Colors.black54)),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: Text('Cancel', style: TextStyle(color: isDark ? Colors.white54 : Colors.black54))),
+        TextButton(onPressed: () => Navigator.pop(context), child: Text('Cancel', style: TextStyle(color: isDark ? AppColors.dark.textSecondary : Colors.black54))),
         ElevatedButton(
           onPressed: () { Navigator.pop(context); _launchUrl('tel:+$_kWhatsAppNumber'); },
           style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFE53935), elevation: 0),

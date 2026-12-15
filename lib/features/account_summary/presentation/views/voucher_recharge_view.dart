@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:mvvm_sip_demo/core/app_colors.dart';
 import 'package:mvvm_sip_demo/core/di/inject.dart';
 import 'package:mvvm_sip_demo/core/services/otp_auth_service.dart';
 import 'package:mvvm_sip_demo/payments_client.dart';
@@ -76,17 +77,17 @@ class _VoucherRechargeViewState extends State<VoucherRechargeView> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF2F5F9),
+      backgroundColor: context.lightOr(const Color(0xFFF2F5F9), AppColors.dark.page),
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: context.lightOr(Colors.white, AppColors.dark.surface),
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios, color: Color(0xFFBD34D1)),
+          icon: Icon(Icons.arrow_back_ios, color: context.lightOr(Color(0xFFBD34D1), AppColors.dark.brand)),
           onPressed: () => Navigator.pop(context),
         ),
-        title: const Text(
+        title: Text(
           'Voucher Recharge',
-          style: TextStyle(color: Color(0xFFBD34D1), fontWeight: FontWeight.w400, fontSize: 18),
+          style: TextStyle(color: context.lightOr(Color(0xFFBD34D1), AppColors.dark.brand), fontWeight: FontWeight.w400, fontSize: 18),
         ),
       ),
       body: SingleChildScrollView(
@@ -98,15 +99,15 @@ class _VoucherRechargeViewState extends State<VoucherRechargeView> {
               width: 72,
               height: 72,
               decoration: BoxDecoration(
-                color: const Color(0xFF6C63FF).withValues(alpha: 0.12),
+                color: Color(0xFF6C63FF).on(context).withValues(alpha: 0.12),
                 shape: BoxShape.circle,
               ),
-              child: const Icon(Icons.confirmation_number_outlined, size: 36, color: Color(0xFF6C63FF)),
+              child: Icon(Icons.confirmation_number_outlined, size: 36, color: Color(0xFF6C63FF).on(context)),
             ),
             const SizedBox(height: 12),
-            const Text(
+            Text(
               'Enter your voucher PIN to top up your account',
-              style: TextStyle(color: Colors.grey, fontSize: 14),
+              style: TextStyle(color: context.lightOr(Colors.grey, AppColors.dark.textSecondary), fontSize: 14),
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 28),
@@ -114,7 +115,7 @@ class _VoucherRechargeViewState extends State<VoucherRechargeView> {
             // Form card
             Container(
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: context.lightOr(Colors.white, AppColors.dark.card),
                 borderRadius: BorderRadius.circular(20),
                 boxShadow: [
                   BoxShadow(
@@ -130,8 +131,8 @@ class _VoucherRechargeViewState extends State<VoucherRechargeView> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('Voucher PIN',
-                        style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13, color: Colors.black54)),
+                    Text('Voucher PIN',
+                        style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13, color: context.lightOr(Colors.black54, AppColors.dark.textSecondary))),
                     const SizedBox(height: 8),
                     TextFormField(
                       controller: _pinCtrl,
@@ -139,10 +140,10 @@ class _VoucherRechargeViewState extends State<VoucherRechargeView> {
                       obscureText: false,
                       decoration: InputDecoration(
                         hintText: 'Enter voucher PIN',
-                        hintStyle: const TextStyle(color: Colors.black38),
-                        prefixIcon: const Icon(Icons.pin_outlined, color: Colors.black38, size: 20),
+                        hintStyle: TextStyle(color: context.lightOr(Colors.black38, AppColors.dark.textMuted)),
+                        prefixIcon: Icon(Icons.pin_outlined, color: context.lightOr(Colors.black38, AppColors.dark.textMuted), size: 20),
                         filled: true,
-                        fillColor: const Color(0xFFF7F8FA),
+                        fillColor: context.lightOr(const Color(0xFFF7F8FA), AppColors.dark.inset),
                         border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(12),
                           borderSide: BorderSide.none,
@@ -153,7 +154,7 @@ class _VoucherRechargeViewState extends State<VoucherRechargeView> {
                         ),
                         focusedBorder: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(12),
-                          borderSide: const BorderSide(color: Color(0xFFBD34D1), width: 1.5),
+                          borderSide: BorderSide(color: context.lightOr(Color(0xFFBD34D1), AppColors.dark.brand), width: 1.5),
                         ),
                         errorBorder: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(12),
@@ -184,11 +185,11 @@ class _VoucherRechargeViewState extends State<VoucherRechargeView> {
                 width: double.infinity,
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
-                  color: (_resultSuccess ? const Color(0xFF6C63FF) : Colors.red)
+                  color: (_resultSuccess ? Color(0xFF6C63FF).on(context) : Colors.red)
                       .withValues(alpha: 0.1),
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(
-                    color: _resultSuccess ? const Color(0xFF6C63FF) : Colors.red,
+                    color: _resultSuccess ? Color(0xFF6C63FF).on(context) : Colors.red,
                     width: 1,
                   ),
                 ),
@@ -199,14 +200,14 @@ class _VoucherRechargeViewState extends State<VoucherRechargeView> {
                       children: [
                         Icon(
                           _resultSuccess ? Icons.check_circle_outline : Icons.error_outline,
-                          color: _resultSuccess ? const Color(0xFF6C63FF) : Colors.red,
+                          color: _resultSuccess ? Color(0xFF6C63FF).on(context) : Colors.red,
                         ),
                         const SizedBox(width: 12),
                         Expanded(
                           child: Text(
                             _resultMessage!,
                             style: TextStyle(
-                              color: _resultSuccess ? const Color(0xFF6C63FF) : Colors.red,
+                              color: _resultSuccess ? Color(0xFF6C63FF).on(context) : Colors.red,
                               fontWeight: FontWeight.w500,
                             ),
                           ),
@@ -219,8 +220,8 @@ class _VoucherRechargeViewState extends State<VoucherRechargeView> {
                         padding: const EdgeInsets.only(left: 36),
                         child: Text(
                           'New balance: ${_fmtMinutes(_balanceAfter!)}',
-                          style: const TextStyle(
-                            color: Color(0xFF6C63FF),
+                          style: TextStyle(
+                            color: Color(0xFF6C63FF).on(context),
                             fontWeight: FontWeight.w600,
                             fontSize: 15,
                           ),
@@ -239,7 +240,7 @@ class _VoucherRechargeViewState extends State<VoucherRechargeView> {
               child: ElevatedButton(
                 onPressed: _loading ? null : _submit,
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF6C63FF),
+                  backgroundColor: Color(0xFF6C63FF).on(context),
                   foregroundColor: Colors.white,
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                   elevation: 0,

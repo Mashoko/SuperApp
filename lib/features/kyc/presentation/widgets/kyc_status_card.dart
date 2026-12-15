@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:mvvm_sip_demo/core/app_colors.dart';
 
 import '../kyc_card_content.dart';
 
@@ -64,13 +65,13 @@ class KycStatusCard extends StatelessWidget {
     final isDark = theme.brightness == Brightness.dark;
     final tone = kycToneColor(content.tone, theme.brightness);
     final onCard = isDark ? Colors.white : const Color(0xFF1A1A2E);
-    final muted = isDark ? Colors.white70 : const Color(0xFF475569);
+    final muted = isDark ? AppColors.dark.textSecondary : const Color(0xFF475569);
     final c = content;
 
     return Container(
       key: const Key('kyc-status-card'),
       decoration: BoxDecoration(
-        color: isDark ? Colors.white.withValues(alpha: 0.05) : Colors.white,
+        color: isDark ? AppColors.dark.card : Colors.white,
         borderRadius: BorderRadius.circular(16),
         boxShadow: [
           if (!isDark)
@@ -170,7 +171,7 @@ class KycStatusCard extends StatelessWidget {
           const SizedBox(height: 14),
           Material(
             color: isDark
-                ? Colors.white.withValues(alpha: 0.06)
+                ? AppColors.dark.card
                 : const Color(0xFFF5F5F7),
             borderRadius: BorderRadius.circular(12),
             child: InkWell(

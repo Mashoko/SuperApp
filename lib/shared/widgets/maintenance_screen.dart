@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:mvvm_sip_demo/core/app_colors.dart';
 
 class MaintenanceScreen extends StatelessWidget {
   const MaintenanceScreen({
@@ -44,7 +45,7 @@ class MaintenanceScreen extends StatelessWidget {
                 child: Icon(
                     comingSoon ? icon : Icons.engineering_outlined,
                     size: 52,
-                    color: color),
+                    color: color.on(context)),
               ),
               const SizedBox(height: 28),
               Text(
@@ -64,7 +65,7 @@ class MaintenanceScreen extends StatelessWidget {
                 style: Theme.of(context)
                     .textTheme
                     .bodyMedium
-                    ?.copyWith(color: Colors.grey),
+                    ?.copyWith(color: context.lightOr(Colors.grey, AppColors.dark.textSecondary)),
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 36),
@@ -73,7 +74,7 @@ class MaintenanceScreen extends StatelessWidget {
                 icon: const Icon(Icons.arrow_back),
                 label: const Text('Go Back'),
                 style: FilledButton.styleFrom(
-                  backgroundColor: color,
+                  backgroundColor: context.lightOr(color, AppColors.dark.brandFill),
                   padding: const EdgeInsets.symmetric(
                       horizontal: 28, vertical: 14),
                   shape: RoundedRectangleBorder(

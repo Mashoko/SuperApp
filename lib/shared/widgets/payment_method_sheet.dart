@@ -171,7 +171,7 @@ class _PaymentMethodContentState extends State<_PaymentMethodContent> {
                 key: const Key('payment-submit'),
                 onPressed: _submit,
                 style: FilledButton.styleFrom(
-                  backgroundColor: WunzaColors.primary,
+                  backgroundColor: context.lightOr(WunzaColors.primary, AppColors.dark.accentFill),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                 ),
                 child: Text(
@@ -221,13 +221,13 @@ class _MethodTile extends StatelessWidget {
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(8),
                 border: Border.all(
-                  color: selected ? WunzaColors.primary : Theme.of(context).dividerColor,
+                  color: selected ? context.lightOr(WunzaColors.primary, AppColors.dark.accent) : Theme.of(context).dividerColor,
                   width: selected ? 2 : 1,
                 ),
               ),
               child: Row(
                 children: [
-                  Icon(icon, color: selected ? WunzaColors.primary : null),
+                  Icon(icon, color: selected ? context.lightOr(WunzaColors.primary, AppColors.dark.accent) : null),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(
@@ -244,7 +244,7 @@ class _MethodTile extends StatelessWidget {
                   ),
                   Icon(
                     selected ? Icons.radio_button_checked : Icons.radio_button_off,
-                    color: selected ? WunzaColors.primary : null,
+                    color: selected ? context.lightOr(WunzaColors.primary, AppColors.dark.accent) : null,
                   ),
                 ],
               ),

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:mvvm_sip_demo/core/app_colors.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import '../../models/payment_method.dart';
@@ -125,7 +126,7 @@ class _PaymentMethodsViewState extends State<PaymentMethodsView> {
         if (!didPop && _stack.length > 1) _pop();
       },
       child: Scaffold(
-        backgroundColor: _kBg,
+        backgroundColor: context.lightOr(_kBg, AppColors.dark.page),
         body: SafeArea(
           child: Column(
             children: [
@@ -156,10 +157,10 @@ class _PaymentMethodsViewState extends State<PaymentMethodsView> {
                 margin: const EdgeInsets.symmetric(horizontal: 3),
                 padding: const EdgeInsets.symmetric(vertical: 9),
                 decoration: BoxDecoration(
-                  color: active ? _kBlue : _kCard,
+                  color: active ? context.lightOr(_kBlue, AppColors.dark.brandFill) : context.lightOr(_kCard, AppColors.dark.card),
                   borderRadius: BorderRadius.circular(10),
                   border: Border.all(
-                      color: active ? _kBlue : _kBorder, width: 0.5),
+                      color: active ? context.lightOr(_kBlue, AppColors.dark.brandFill) : context.lightOr(_kBorder, AppColors.dark.border), width: 0.5),
                 ),
                 child: Text(
                   labels[i],
@@ -167,7 +168,7 @@ class _PaymentMethodsViewState extends State<PaymentMethodsView> {
                   style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w500,
-                    color: active ? Colors.white : _kTextSec,
+                    color: active ? Colors.white : context.lightOr(_kTextSec, AppColors.dark.textSecondary),
                   ),
                 ),
               ),
@@ -293,12 +294,12 @@ class _AddOptionsScreen extends StatelessWidget {
           _TopBar(title: 'Add payment method', onBack: onBack),
           _PmCard(
             child: Column(children: [
-              _OptionRow(icon: Icons.credit_card, bg: _kBlueBg, iconColor: _kBlue, title: 'Visa / Mastercard', sub: 'Debit or credit card', onTap: onCard),
-              _OptionRow(icon: Icons.phone_android, bg: _kGreenBg, iconColor: _kGreenIco, title: 'EcoCash', sub: 'Mobile money', onTap: onMobile),
-              _OptionRow(icon: Icons.phone_android, bg: _kAmberBg, iconColor: _kAmberIco, title: 'OneMoney', sub: 'Mobile money', onTap: onMobile),
-              _OptionRow(icon: Icons.account_balance_wallet_outlined, bg: _kIndigoBg, iconColor: _kIndigoIco, title: 'InnBucks', sub: 'Mobile wallet', onTap: onMobile),
-              _OptionRow(icon: Icons.account_balance_outlined, bg: _kBankBg, iconColor: _kBankIco, title: 'Bank account / ZIPIT', sub: 'ZSE clearing', onTap: onBank),
-              _OptionRow(icon: Icons.paypal, bg: _kBlueBg, iconColor: _kBlue, title: 'PayPal', sub: 'International payments', onTap: onMobile, last: true),
+              _OptionRow(icon: Icons.credit_card, bg: context.lightOr(_kBlueBg, AppColors.dark.inset), iconColor: _kBlue.on(context), title: 'Visa / Mastercard', sub: 'Debit or credit card', onTap: onCard),
+              _OptionRow(icon: Icons.phone_android, bg: context.lightOr(_kGreenBg, AppColors.dark.inset), iconColor: _kGreenIco.on(context), title: 'EcoCash', sub: 'Mobile money', onTap: onMobile),
+              _OptionRow(icon: Icons.phone_android, bg: context.lightOr(_kAmberBg, AppColors.dark.inset), iconColor: _kAmberIco.on(context), title: 'OneMoney', sub: 'Mobile money', onTap: onMobile),
+              _OptionRow(icon: Icons.account_balance_wallet_outlined, bg: context.lightOr(_kIndigoBg, AppColors.dark.inset), iconColor: _kIndigoIco.on(context), title: 'InnBucks', sub: 'Mobile wallet', onTap: onMobile),
+              _OptionRow(icon: Icons.account_balance_outlined, bg: context.lightOr(_kBankBg, AppColors.dark.inset), iconColor: _kBankIco.on(context), title: 'Bank account / ZIPIT', sub: 'ZSE clearing', onTap: onBank),
+              _OptionRow(icon: Icons.paypal, bg: context.lightOr(_kBlueBg, AppColors.dark.inset), iconColor: _kBlue.on(context), title: 'PayPal', sub: 'International payments', onTap: onMobile, last: true),
             ]),
           ),
         ],
@@ -429,9 +430,9 @@ class _OtpScreen extends StatelessWidget {
         children: [
           _TopBar(title: 'Enter verification code', onBack: onBack),
           const SizedBox(height: 8),
-          const Center(
+          Center(
             child: Text('A 6-digit code was sent to your device',
-                style: TextStyle(fontSize: 13, color: _kTextSec)),
+                style: TextStyle(fontSize: 13, color: context.lightOr(_kTextSec, AppColors.dark.textSecondary))),
           ),
           const SizedBox(height: 24),
           Row(
@@ -447,12 +448,12 @@ class _OtpScreen extends StatelessWidget {
           const SizedBox(height: 12),
           Center(
             child: Text.rich(TextSpan(
-              style: const TextStyle(fontSize: 12, color: _kTextSec),
+              style: TextStyle(fontSize: 12, color: context.lightOr(_kTextSec, AppColors.dark.textSecondary)),
               children: [
                 const TextSpan(text: "Didn't receive it?  "),
                 WidgetSpan(child: GestureDetector(
                   onTap: () {},
-                  child: const Text('Resend', style: TextStyle(color: _kBlue, fontSize: 12)),
+                  child: Text('Resend', style: TextStyle(color: context.lightOr(_kBlue, AppColors.dark.brand), fontSize: 12)),
                 )),
               ],
             )),
@@ -477,11 +478,11 @@ class _MethodSuccessScreen extends StatelessWidget {
         children: [
           const _TopBar(title: ''),
           const Spacer(),
-          const _StatusIcon(icon: Icons.check_circle_outline, color: _kGreenIco, bg: _kGreenBg),
+          _StatusIcon(icon: Icons.check_circle_outline, color: _kGreenIco.on(context), bg: context.lightOr(_kGreenBg, AppColors.dark.inset)),
           const SizedBox(height: 16),
-          const Text('Method added', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: _kTextPri)),
+          Text('Method added', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: context.lightOr(_kTextPri, AppColors.dark.text))),
           const SizedBox(height: 6),
-          const Text('Your payment method is now linked and ready to use', textAlign: TextAlign.center, style: TextStyle(fontSize: 13, color: _kTextSec)),
+          Text('Your payment method is now linked and ready to use', textAlign: TextAlign.center, style: TextStyle(fontSize: 13, color: context.lightOr(_kTextSec, AppColors.dark.textSecondary))),
           const Spacer(),
           _PrimaryBtn(label: 'Done', onTap: onDone),
           const SizedBox(height: 16),
@@ -517,13 +518,13 @@ class _MethodDetailScreen extends StatelessWidget {
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(method.displayName, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500, color: _kTextPri)),
+                      Text(method.displayName, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w500, color: context.lightOr(_kTextPri, AppColors.dark.text))),
                       const SizedBox(height: 2),
-                      Text(_detailSubtitle(method), style: const TextStyle(fontSize: 12, color: _kTextSec)),
+                      Text(_detailSubtitle(method), style: TextStyle(fontSize: 12, color: context.lightOr(_kTextSec, AppColors.dark.textSecondary))),
                     ],
                   ),
                 ]),
-                const Divider(height: 24, color: _kBorder, thickness: 0.5),
+                Divider(height: 24, color: context.lightOr(_kBorder, AppColors.dark.border), thickness: 0.5),
                 _ActionRow(icon: Icons.star_border, label: 'Set as default', onTap: () { vm.setDefault(method.id); onBack(); }),
                 _ActionRow(icon: Icons.edit_outlined, label: 'Rename', onTap: () {}),
                 _ActionRow(icon: Icons.info_outline, label: 'View details', onTap: () {}),
@@ -580,15 +581,15 @@ class _ProcessingScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const Center(
+    return Center(
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          _StatusIcon(icon: Icons.refresh, color: _kBlue, bg: _kBlueBg, spin: true),
+          _StatusIcon(icon: Icons.refresh, color: _kBlue.on(context), bg: context.lightOr(_kBlueBg, AppColors.dark.inset), spin: true),
           SizedBox(height: 16),
-          Text('Processing payment…', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: _kTextPri)),
+          Text('Processing payment…', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: context.lightOr(_kTextPri, AppColors.dark.text))),
           SizedBox(height: 6),
-          Text('Please wait, do not close this screen', style: TextStyle(fontSize: 13, color: _kTextSec)),
+          Text('Please wait, do not close this screen', style: TextStyle(fontSize: 13, color: context.lightOr(_kTextSec, AppColors.dark.textSecondary))),
         ],
       ),
     );
@@ -611,11 +612,11 @@ class _PaySuccessScreen extends StatelessWidget {
         children: [
           const _TopBar(title: ''),
           const Spacer(),
-          const _StatusIcon(icon: Icons.check_circle_outline, color: _kGreenIco, bg: _kGreenBg),
+          _StatusIcon(icon: Icons.check_circle_outline, color: _kGreenIco.on(context), bg: context.lightOr(_kGreenBg, AppColors.dark.inset)),
           const SizedBox(height: 16),
-          const Text('Payment successful', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: _kTextPri)),
+          Text('Payment successful', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: context.lightOr(_kTextPri, AppColors.dark.text))),
           const SizedBox(height: 6),
-          Text(methodLabel, style: const TextStyle(fontSize: 13, color: _kTextSec)),
+          Text(methodLabel, style: TextStyle(fontSize: 13, color: context.lightOr(_kTextSec, AppColors.dark.textSecondary))),
           const SizedBox(height: 16),
           _ReceiptCard(methodLabel: methodLabel),
           const Spacer(),
@@ -644,11 +645,11 @@ class _PayFailedScreen extends StatelessWidget {
         children: [
           const _TopBar(title: ''),
           const Spacer(),
-          const _StatusIcon(icon: Icons.cancel_outlined, color: _kRed, bg: _kRedBgBadge),
+          _StatusIcon(icon: Icons.cancel_outlined, color: _kRed.on(context), bg: context.lightOr(_kRedBgBadge, AppColors.dark.inset)),
           const SizedBox(height: 16),
-          const Text('Payment failed', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: _kTextPri)),
+          Text('Payment failed', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: context.lightOr(_kTextPri, AppColors.dark.text))),
           const SizedBox(height: 6),
-          Text('Could not process payment via $methodLabel', textAlign: TextAlign.center, style: const TextStyle(fontSize: 13, color: _kTextSec)),
+          Text('Could not process payment via $methodLabel', textAlign: TextAlign.center, style: TextStyle(fontSize: 13, color: context.lightOr(_kTextSec, AppColors.dark.textSecondary))),
           const Spacer(),
           _PrimaryBtn(label: 'Try another method', onTap: onRetry),
           _GhostBtn(label: 'Back to methods', onTap: onBack),
@@ -712,11 +713,11 @@ class _TopBar extends StatelessWidget {
           if (onBack != null) ...[
             GestureDetector(
               onTap: onBack,
-              child: const Icon(Icons.arrow_back_ios, size: 18, color: _kTextSec),
+              child: Icon(Icons.arrow_back_ios, size: 18, color: context.lightOr(_kTextSec, AppColors.dark.textSecondary)),
             ),
             const SizedBox(width: 8),
           ],
-          Text(title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w500, color: _kTextPri)),
+          Text(title, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500, color: context.lightOr(_kTextPri, AppColors.dark.text))),
         ],
       ),
     );
@@ -732,7 +733,7 @@ class _SectionLabel extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: Text(label.toUpperCase(),
-          style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w500, color: _kTextSec, letterSpacing: 0.6)),
+          style: TextStyle(fontSize: 11, fontWeight: FontWeight.w500, color: context.lightOr(_kTextSec, AppColors.dark.textSecondary), letterSpacing: 0.6)),
     );
   }
 }
@@ -747,9 +748,9 @@ class _PmCard extends StatelessWidget {
       width: double.infinity,
       margin: const EdgeInsets.only(bottom: 10),
       decoration: BoxDecoration(
-        color: _kCard,
+        color: context.lightOr(_kCard, AppColors.dark.card),
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: _kBorder, width: 0.5),
+        border: Border.all(color: context.lightOr(_kBorder, AppColors.dark.border), width: 0.5),
       ),
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       child: child,
@@ -770,7 +771,7 @@ class _MethodRow extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 11),
         decoration: BoxDecoration(
-          border: Border(bottom: BorderSide(color: _kBorder, width: 0.5)),
+          border: Border(bottom: BorderSide(color: context.lightOr(_kBorder, AppColors.dark.border), width: 0.5)),
         ),
         child: Row(children: [
           _MethodIcon(type: method.type),
@@ -778,13 +779,13 @@ class _MethodRow extends StatelessWidget {
           Expanded(child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(method.displayName, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: _kTextPri)),
-              Text(method.subtitle, style: const TextStyle(fontSize: 12, color: _kTextSec)),
+              Text(method.displayName, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: context.lightOr(_kTextPri, AppColors.dark.text))),
+              Text(method.subtitle, style: TextStyle(fontSize: 12, color: context.lightOr(_kTextSec, AppColors.dark.textSecondary))),
             ],
           )),
           _StatusBadge(status: method.status),
           const SizedBox(width: 8),
-          const Icon(Icons.chevron_right, size: 16, color: _kTextSec),
+          Icon(Icons.chevron_right, size: 16, color: context.lightOr(_kTextSec, AppColors.dark.textSecondary)),
         ]),
       ),
     );
@@ -806,15 +807,15 @@ class _OptionRow extends StatelessWidget {
       behavior: HitTestBehavior.opaque,
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 11),
-        decoration: last ? null : BoxDecoration(border: Border(bottom: BorderSide(color: _kBorder, width: 0.5))),
+        decoration: last ? null : BoxDecoration(border: Border(bottom: BorderSide(color: context.lightOr(_kBorder, AppColors.dark.border), width: 0.5))),
         child: Row(children: [
           Container(width: 36, height: 36, decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(9)), child: Icon(icon, color: iconColor, size: 18)),
           const SizedBox(width: 12),
           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(title, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: _kTextPri)),
-            Text(sub, style: const TextStyle(fontSize: 12, color: _kTextSec)),
+            Text(title, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: context.lightOr(_kTextPri, AppColors.dark.text))),
+            Text(sub, style: TextStyle(fontSize: 12, color: context.lightOr(_kTextSec, AppColors.dark.textSecondary))),
           ])),
-          const Icon(Icons.chevron_right, size: 16, color: _kTextSec),
+          Icon(Icons.chevron_right, size: 16, color: context.lightOr(_kTextSec, AppColors.dark.textSecondary)),
         ]),
       ),
     );
@@ -828,11 +829,11 @@ class _TxRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final (icoBg, icoColor) = _methodColors(tx.methodType);
+    final (icoBg, icoColor) = _methodColors(context, tx.methodType);
     final (statusColor, statusLabel) = switch (tx.status) {
-      TransactionStatus.completed => (const Color(0xFF3B6D11), 'Completed'),
-      TransactionStatus.pending   => (const Color(0xFF854F0B), 'Pending'),
-      TransactionStatus.failed    => (const Color(0xFFA32D2D), 'Failed'),
+      TransactionStatus.completed => (Color(0xFF3B6D11).on(context), 'Completed'),
+      TransactionStatus.pending   => (Color(0xFF854F0B).on(context), 'Pending'),
+      TransactionStatus.failed    => (Color(0xFFA32D2D).on(context), 'Failed'),
     };
 
     final icon = switch (tx.methodType) {
@@ -845,16 +846,16 @@ class _TxRow extends StatelessWidget {
 
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 10),
-      decoration: BoxDecoration(border: Border(bottom: BorderSide(color: _kBorder, width: 0.5))),
+      decoration: BoxDecoration(border: Border(bottom: BorderSide(color: context.lightOr(_kBorder, AppColors.dark.border), width: 0.5))),
       child: Row(children: [
         Container(width: 34, height: 34, decoration: BoxDecoration(color: icoBg, borderRadius: BorderRadius.circular(9)), child: Icon(icon, color: icoColor, size: 16)),
         const SizedBox(width: 10),
         Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(tx.title, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: _kTextPri)),
-          Text('${fmt.format(tx.date)} · ${tx.methodLabel} · ${tx.reference}', style: const TextStyle(fontSize: 11, color: _kTextSec)),
+          Text(tx.title, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: context.lightOr(_kTextPri, AppColors.dark.text))),
+          Text('${fmt.format(tx.date)} · ${tx.methodLabel} · ${tx.reference}', style: TextStyle(fontSize: 11, color: context.lightOr(_kTextSec, AppColors.dark.textSecondary))),
         ])),
         Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-          Text('\$${tx.amount.toStringAsFixed(2)}', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: _kTextPri)),
+          Text('\$${tx.amount.toStringAsFixed(2)}', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: context.lightOr(_kTextPri, AppColors.dark.text))),
           Text(statusLabel, style: TextStyle(fontSize: 11, color: statusColor)),
         ]),
       ]),
@@ -869,7 +870,7 @@ class _MethodIcon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final (bg, color) = _methodColors(type);
+    final (bg, color) = _methodColors(context, type);
     final icon = switch (type) {
       PaymentMethodType.visa || PaymentMethodType.mastercard => Icons.credit_card,
       PaymentMethodType.ecocash || PaymentMethodType.onemoney => Icons.phone_android,
@@ -892,9 +893,9 @@ class _StatusBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (label, bg, text) = switch (status) {
-      MethodStatus.defaultMethod => ('Default',  _kGreenBg,  _kGreenText),
-      MethodStatus.verified      => ('Verified', _kGreenBg,  _kGreenText),
-      MethodStatus.pending       => ('Pending',  _kAmberBg,  _kAmberText),
+      MethodStatus.defaultMethod => ('Default',  context.lightOr(_kGreenBg, AppColors.dark.inset),  _kGreenText.on(context)),
+      MethodStatus.verified      => ('Verified', context.lightOr(_kGreenBg, AppColors.dark.inset),  _kGreenText.on(context)),
+      MethodStatus.pending       => ('Pending',  context.lightOr(_kAmberBg, AppColors.dark.inset),  _kAmberText.on(context)),
     };
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
@@ -913,15 +914,15 @@ class _ActionRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = danger ? _kRed : _kTextPri;
+    final c = danger ? _kRed.on(context) : context.lightOr(_kTextPri, AppColors.dark.text);
     return GestureDetector(
       onTap: onTap,
       behavior: HitTestBehavior.opaque,
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 11),
-        decoration: BoxDecoration(border: Border(bottom: BorderSide(color: _kBorder, width: 0.5))),
+        decoration: BoxDecoration(border: Border(bottom: BorderSide(color: context.lightOr(_kBorder, AppColors.dark.border), width: 0.5))),
         child: Row(children: [
-          Icon(icon, size: 20, color: danger ? _kRed : _kTextSec),
+          Icon(icon, size: 20, color: danger ? _kRed.on(context) : context.lightOr(_kTextSec, AppColors.dark.textSecondary)),
           const SizedBox(width: 12),
           Text(label, style: TextStyle(fontSize: 14, color: c)),
         ]),
@@ -974,7 +975,7 @@ class _ReceiptCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      decoration: BoxDecoration(color: _kBg, borderRadius: BorderRadius.circular(10)),
+      decoration: BoxDecoration(color: context.lightOr(_kBg, AppColors.dark.page), borderRadius: BorderRadius.circular(10)),
       child: Column(children: [
         _ReceiptRow(label: 'Date', value: DateFormat('d MMM yyyy').format(DateTime.now())),
         _ReceiptRow(label: 'Method', value: methodLabel),
@@ -992,9 +993,9 @@ class _ReceiptRow extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 3),
       child: Row(children: [
-        Text(label, style: const TextStyle(fontSize: 12, color: _kTextSec)),
+        Text(label, style: TextStyle(fontSize: 12, color: context.lightOr(_kTextSec, AppColors.dark.textSecondary))),
         const Spacer(),
-        Text(value, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: _kTextPri)),
+        Text(value, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: context.lightOr(_kTextPri, AppColors.dark.text))),
       ]),
     );
   }
@@ -1016,7 +1017,7 @@ class _FormField extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(label, style: const TextStyle(fontSize: 12, color: _kTextSec)),
+          Text(label, style: TextStyle(fontSize: 12, color: context.lightOr(_kTextSec, AppColors.dark.textSecondary))),
           const SizedBox(height: 4),
           TextField(
             controller: ctrl,
@@ -1024,14 +1025,14 @@ class _FormField extends StatelessWidget {
             obscureText: obscure,
             maxLength: maxLength,
             inputFormatters: inputFormatters,
-            style: const TextStyle(fontSize: 14, color: _kTextPri),
+            style: TextStyle(fontSize: 14, color: context.lightOr(_kTextPri, AppColors.dark.text)),
             decoration: InputDecoration(
               hintText: hint,
-              hintStyle: const TextStyle(color: _kTextSec, fontSize: 14),
+              hintStyle: TextStyle(color: context.lightOr(_kTextSec, AppColors.dark.textSecondary), fontSize: 14),
               contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: _kBorder, width: 0.5)),
-              enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: _kBorder, width: 0.5)),
-              focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: _kBlue, width: 1)),
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: context.lightOr(_kBorder, AppColors.dark.border), width: 0.5)),
+              enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: context.lightOr(_kBorder, AppColors.dark.border), width: 0.5)),
+              focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: context.lightOr(_kBlue, AppColors.dark.brand), width: 1)),
               counterText: '',
             ),
           ),
@@ -1055,15 +1056,15 @@ class _DropdownField extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(label, style: const TextStyle(fontSize: 12, color: _kTextSec)),
+          Text(label, style: TextStyle(fontSize: 12, color: context.lightOr(_kTextSec, AppColors.dark.textSecondary))),
           const SizedBox(height: 4),
           DropdownButtonFormField<String>(
             initialValue: current,
-            style: const TextStyle(fontSize: 14, color: _kTextPri),
+            style: TextStyle(fontSize: 14, color: context.lightOr(_kTextPri, AppColors.dark.text)),
             decoration: InputDecoration(
               contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: _kBorder, width: 0.5)),
-              enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: _kBorder, width: 0.5)),
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: context.lightOr(_kBorder, AppColors.dark.border), width: 0.5)),
+              enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: context.lightOr(_kBorder, AppColors.dark.border), width: 0.5)),
             ),
             items: items.map((s) => DropdownMenuItem(value: s, child: Text(s))).toList(),
             onChanged: (v) { if (v != null) onChanged(v); },
@@ -1091,11 +1092,11 @@ class _TabRow extends StatelessWidget {
             child: Container(
               padding: const EdgeInsets.symmetric(vertical: 8),
               decoration: BoxDecoration(
-                border: Border(bottom: BorderSide(color: sel ? _kBlue : _kBorder, width: sel ? 2 : 0.5)),
+                border: Border(bottom: BorderSide(color: sel ? context.lightOr(_kBlue, AppColors.dark.brand) : context.lightOr(_kBorder, AppColors.dark.border), width: sel ? 2 : 0.5)),
               ),
               child: Text(labels[i],
                 textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 13, color: sel ? _kBlue : _kTextSec, fontWeight: sel ? FontWeight.w500 : FontWeight.normal),
+                style: TextStyle(fontSize: 13, color: sel ? context.lightOr(_kBlue, AppColors.dark.brand) : context.lightOr(_kTextSec, AppColors.dark.textSecondary), fontWeight: sel ? FontWeight.w500 : FontWeight.normal),
               ),
             ),
           ),
@@ -1122,13 +1123,13 @@ class _OtpBox extends StatelessWidget {
         keyboardType: TextInputType.number,
         textAlign: TextAlign.center,
         maxLength: 1,
-        style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w500, color: _kTextPri),
+        style: TextStyle(fontSize: 22, fontWeight: FontWeight.w500, color: context.lightOr(_kTextPri, AppColors.dark.text)),
         decoration: InputDecoration(
           counterText: '',
           contentPadding: EdgeInsets.zero,
-          border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: _kBorder, width: 0.5)),
-          enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: _kBorder, width: 0.5)),
-          focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: _kBlue, width: 1.5)),
+          border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: context.lightOr(_kBorder, AppColors.dark.border), width: 0.5)),
+          enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: context.lightOr(_kBorder, AppColors.dark.border), width: 0.5)),
+          focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: context.lightOr(_kBlue, AppColors.dark.brand), width: 1.5)),
         ),
         onChanged: (v) {
           if (v.isNotEmpty && next != null) next!.requestFocus();
@@ -1151,12 +1152,12 @@ class _AddButton extends StatelessWidget {
         padding: const EdgeInsets.symmetric(vertical: 11),
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: _kBorder, width: 0.5, style: BorderStyle.solid),
+          border: Border.all(color: context.lightOr(_kBorder, AppColors.dark.border), width: 0.5, style: BorderStyle.solid),
         ),
-        child: const Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-          Icon(Icons.add, size: 18, color: _kTextSec),
+        child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+          Icon(Icons.add, size: 18, color: context.lightOr(_kTextSec, AppColors.dark.textSecondary)),
           SizedBox(width: 6),
-          Text('Add payment method', style: TextStyle(fontSize: 14, color: _kTextSec)),
+          Text('Add payment method', style: TextStyle(fontSize: 14, color: context.lightOr(_kTextSec, AppColors.dark.textSecondary))),
         ]),
       ),
     );
@@ -1175,9 +1176,9 @@ class _PrimaryBtn extends StatelessWidget {
       child: ElevatedButton(
         onPressed: onTap,
         style: ElevatedButton.styleFrom(
-          backgroundColor: _kBlue,
+          backgroundColor: context.lightOr(_kBlue, AppColors.dark.brandFill),
           foregroundColor: Colors.white,
-          disabledBackgroundColor: _kBlue.withValues(alpha: 0.4),
+          disabledBackgroundColor: context.lightOr(_kBlue, AppColors.dark.brandFill).withValues(alpha: 0.4),
           padding: const EdgeInsets.symmetric(vertical: 12),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
           elevation: 0,
@@ -1200,8 +1201,8 @@ class _GhostBtn extends StatelessWidget {
       child: OutlinedButton(
         onPressed: onTap,
         style: OutlinedButton.styleFrom(
-          foregroundColor: _kTextSec,
-          side: const BorderSide(color: _kBorder, width: 0.5),
+          foregroundColor: context.lightOr(_kTextSec, AppColors.dark.textSecondary),
+          side: BorderSide(color: context.lightOr(_kBorder, AppColors.dark.border), width: 0.5),
           padding: const EdgeInsets.symmetric(vertical: 11),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         ),
@@ -1219,7 +1220,7 @@ class _HintText extends StatelessWidget {
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 8),
-      child: Center(child: Text(text, textAlign: TextAlign.center, style: const TextStyle(fontSize: 12, color: _kTextSec))),
+      child: Center(child: Text(text, textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: context.lightOr(_kTextSec, AppColors.dark.textSecondary)))),
     );
   }
 }
@@ -1234,9 +1235,9 @@ class _EmptyState extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 24),
       child: Column(children: [
-        Icon(icon, size: 36, color: _kTextSec),
+        Icon(icon, size: 36, color: context.lightOr(_kTextSec, AppColors.dark.textSecondary)),
         const SizedBox(height: 8),
-        Text(message, style: const TextStyle(fontSize: 13, color: _kTextSec)),
+        Text(message, style: TextStyle(fontSize: 13, color: context.lightOr(_kTextSec, AppColors.dark.textSecondary))),
       ]),
     );
   }
@@ -1244,12 +1245,12 @@ class _EmptyState extends StatelessWidget {
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
-(Color, Color) _methodColors(PaymentMethodType type) => switch (type) {
-  PaymentMethodType.visa || PaymentMethodType.mastercard || PaymentMethodType.paypal => (_kBlueBg, _kBlue),
-  PaymentMethodType.ecocash => (_kGreenBg, _kGreenIco),
-  PaymentMethodType.onemoney => (_kAmberBg, _kAmberIco),
-  PaymentMethodType.innbucks => (_kIndigoBg, _kIndigoIco),
-  PaymentMethodType.bank => (_kBankBg, _kBankIco),
+(Color, Color) _methodColors(BuildContext context, PaymentMethodType type) => switch (type) {
+  PaymentMethodType.visa || PaymentMethodType.mastercard || PaymentMethodType.paypal => (context.lightOr(_kBlueBg, AppColors.dark.inset), _kBlue.on(context)),
+  PaymentMethodType.ecocash => (context.lightOr(_kGreenBg, AppColors.dark.inset), _kGreenIco.on(context)),
+  PaymentMethodType.onemoney => (context.lightOr(_kAmberBg, AppColors.dark.inset), _kAmberIco.on(context)),
+  PaymentMethodType.innbucks => (context.lightOr(_kIndigoBg, AppColors.dark.inset), _kIndigoIco.on(context)),
+  PaymentMethodType.bank => (context.lightOr(_kBankBg, AppColors.dark.inset), _kBankIco.on(context)),
 };
 
 // ── Input formatters ──────────────────────────────────────────────────────────

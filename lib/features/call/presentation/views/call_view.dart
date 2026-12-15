@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:mvvm_sip_demo/core/app_colors.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'package:provider/provider.dart';
 import 'package:sip_ua/sip_ua.dart';
@@ -368,7 +369,7 @@ class _CallViewState extends State<CallView>
 
   Widget _buildVoiceCallScaffold(CallViewModel viewModel) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF5F7FA),
+      backgroundColor: context.lightOr(const Color(0xFFF5F7FA), AppColors.dark.page),
       body: SafeArea(
         child: Column(
           children: [
@@ -443,7 +444,7 @@ class _CallViewState extends State<CallView>
         width: 120,
         height: 120,
         decoration: BoxDecoration(
-          color: Colors.grey[200],
+          color: context.lightOr(Colors.grey[200]!, AppColors.dark.border),
           shape: BoxShape.circle,
           border: Border.all(color: Colors.white, width: 4),
           boxShadow: [
@@ -453,7 +454,7 @@ class _CallViewState extends State<CallView>
             ),
           ],
         ),
-        child: const Icon(Icons.person, size: 60, color: Colors.grey),
+        child: Icon(Icons.person, size: 60, color: context.lightOr(Colors.grey, AppColors.dark.textSecondary)),
       ),
     );
   }
@@ -480,10 +481,10 @@ class _CallViewState extends State<CallView>
         // Contact name
         Text(
           viewModel.remoteIdentity ?? 'Unknown',
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 26,
             fontWeight: FontWeight.w700,
-            color: Color(0xFF222222),
+            color: context.lightOr(Color(0xFF222222), AppColors.dark.text),
           ),
         ),
         const SizedBox(height: 10),
@@ -526,9 +527,9 @@ class _CallViewState extends State<CallView>
                       padding: const EdgeInsets.only(top: 16),
                       child: Text(
                         'Duration: $_finalDuration',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 15,
-                          color: Colors.grey,
+                          color: context.lightOr(Colors.grey, AppColors.dark.textSecondary),
                           letterSpacing: 0.5,
                         ),
                       ),
@@ -545,11 +546,11 @@ class _CallViewState extends State<CallView>
       case PhoneCallState.ringing:   return const Color(0xFFFF8F00);
       case PhoneCallState.incoming:  return const Color(0xFF00C853);
       case PhoneCallState.connected: return const Color(0xFF00AA99);
-      case PhoneCallState.ended:     return Colors.grey;
+      case PhoneCallState.ended:     return context.lightOr(Colors.grey, AppColors.dark.textSecondary);
       case PhoneCallState.missed:    return Colors.red;
       case PhoneCallState.declined:  return Colors.red;
       case PhoneCallState.failed:    return Colors.red;
-      case PhoneCallState.idle:      return Colors.grey;
+      case PhoneCallState.idle:      return context.lightOr(Colors.grey, AppColors.dark.textSecondary);
     }
   }
 
@@ -557,8 +558,8 @@ class _CallViewState extends State<CallView>
 
   Widget _buildBottomSheet(CallViewModel viewModel) {
     return Container(
-      decoration: const BoxDecoration(
-        color: Colors.white,
+      decoration: BoxDecoration(
+        color: context.lightOr(Colors.white, AppColors.dark.card),
         borderRadius: BorderRadius.vertical(top: Radius.circular(32)),
       ),
       padding: const EdgeInsets.fromLTRB(20, 28, 20, 32),
@@ -796,7 +797,7 @@ class _CallViewState extends State<CallView>
     required VoidCallback onTap,
   }) {
     final iconColor =
-        active ? const Color(0xFF00AA99) : (color ?? Colors.grey[700]!);
+        active ? Color(0xFF00AA99) : (color ?? context.lightOr(Colors.grey[700]!, AppColors.dark.textSecondary));
 
     return GestureDetector(
       onTap: onTap,
@@ -809,7 +810,7 @@ class _CallViewState extends State<CallView>
             height: 52,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              border: Border.all(color: Colors.grey[300]!),
+              border: Border.all(color: context.lightOr(Colors.grey[300]!, AppColors.dark.border)),
               color: active
                   ? const Color(0xFF00AA99).withValues(alpha: 0.1)
                   : Colors.transparent,
@@ -820,7 +821,7 @@ class _CallViewState extends State<CallView>
           Text(
             label,
             style: TextStyle(
-                color: labelColor ?? Colors.grey[600], fontSize: 11),
+                color: labelColor ?? context.lightOr(Colors.grey[600]!, AppColors.dark.textSecondary), fontSize: 11),
           ),
         ],
       ),

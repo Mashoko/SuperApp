@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:mvvm_sip_demo/core/app_colors.dart';
 import 'package:mvvm_sip_demo/core/di/inject.dart';
 import 'package:mvvm_sip_demo/core/services/otp_auth_service.dart';
 import 'package:mvvm_sip_demo/payments_client.dart';
@@ -79,17 +80,17 @@ class _ShareAirtimeViewState extends State<ShareAirtimeView> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF2F5F9),
+      backgroundColor: context.lightOr(const Color(0xFFF2F5F9), AppColors.dark.page),
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: context.lightOr(Colors.white, AppColors.dark.surface),
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios, color: Color(0xFFBD34D1)),
+          icon: Icon(Icons.arrow_back_ios, color: context.lightOr(Color(0xFFBD34D1), AppColors.dark.brand)),
           onPressed: () => Navigator.pop(context),
         ),
-        title: const Text(
+        title: Text(
           'Share Airtime',
-          style: TextStyle(color: Color(0xFFBD34D1), fontWeight: FontWeight.w400, fontSize: 18),
+          style: TextStyle(color: context.lightOr(Color(0xFFBD34D1), AppColors.dark.brand), fontWeight: FontWeight.w400, fontSize: 18),
         ),
       ),
       body: SingleChildScrollView(
@@ -107,9 +108,9 @@ class _ShareAirtimeViewState extends State<ShareAirtimeView> {
               child: const Icon(Icons.send_to_mobile, size: 36, color: Color(0xFF00C853)),
             ),
             const SizedBox(height: 12),
-            const Text(
+            Text(
               'Send airtime to any CatchApp user',
-              style: TextStyle(color: Colors.grey, fontSize: 14),
+              style: TextStyle(color: context.lightOr(Colors.grey, AppColors.dark.textSecondary), fontSize: 14),
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 28),
@@ -117,7 +118,7 @@ class _ShareAirtimeViewState extends State<ShareAirtimeView> {
             // Form card
             Container(
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: context.lightOr(Colors.white, AppColors.dark.card),
                 borderRadius: BorderRadius.circular(20),
                 boxShadow: [
                   BoxShadow(
@@ -133,8 +134,8 @@ class _ShareAirtimeViewState extends State<ShareAirtimeView> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('Recipient',
-                        style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13, color: Colors.black54)),
+                    Text('Recipient',
+                        style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13, color: context.lightOr(Colors.black54, AppColors.dark.textSecondary))),
                     const SizedBox(height: 8),
                     TextFormField(
                       controller: _receiverCtrl,
@@ -146,8 +147,8 @@ class _ShareAirtimeViewState extends State<ShareAirtimeView> {
                       },
                     ),
                     const SizedBox(height: 20),
-                    const Text('Amount (minutes)',
-                        style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13, color: Colors.black54)),
+                    Text('Amount (minutes)',
+                        style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13, color: context.lightOr(Colors.black54, AppColors.dark.textSecondary))),
                     const SizedBox(height: 8),
                     TextFormField(
                       controller: _amountCtrl,
@@ -237,10 +238,10 @@ class _ShareAirtimeViewState extends State<ShareAirtimeView> {
   InputDecoration _inputDecoration(String hint, IconData icon) {
     return InputDecoration(
       hintText: hint,
-      hintStyle: const TextStyle(color: Colors.black38),
-      prefixIcon: Icon(icon, color: Colors.black38, size: 20),
+      hintStyle: TextStyle(color: context.lightOr(Colors.black38, AppColors.dark.textMuted)),
+      prefixIcon: Icon(icon, color: context.lightOr(Colors.black38, AppColors.dark.textMuted), size: 20),
       filled: true,
-      fillColor: const Color(0xFFF7F8FA),
+      fillColor: context.lightOr(const Color(0xFFF7F8FA), AppColors.dark.inset),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
         borderSide: BorderSide.none,
@@ -251,7 +252,7 @@ class _ShareAirtimeViewState extends State<ShareAirtimeView> {
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: Color(0xFFBD34D1), width: 1.5),
+        borderSide: BorderSide(color: context.lightOr(Color(0xFFBD34D1), AppColors.dark.brand), width: 1.5),
       ),
       errorBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),

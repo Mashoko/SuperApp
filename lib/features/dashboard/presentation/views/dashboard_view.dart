@@ -134,7 +134,7 @@ class _DashboardViewState extends State<DashboardView> {
                   const SizedBox(height: 16),
                   _buildSection(
                     '💸 Payments',
-                    WunzaColors.primary,
+                    context.lightOr(WunzaColors.primary, AppColors.dark.accent),
                     [
                       _buildStatCard('Total Spent', '\$${(data['payments']['total_spent'] as num?)?.toStringAsFixed(2) ?? '0.00'}'),
                       _buildStatCard('Total Payments', data['payments']['total_payments'].toString()),
@@ -184,7 +184,7 @@ class _DashboardViewState extends State<DashboardView> {
     return SizedBox(
       width: width,
       child: Card(
-        color: Colors.grey[100],
+        color: context.lightOr(Colors.grey[100]!, AppColors.dark.inset),
         child: Padding(
           padding: const EdgeInsets.all(12.0),
           child: Column(
@@ -192,9 +192,9 @@ class _DashboardViewState extends State<DashboardView> {
             children: [
               Text(
                 label,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 12,
-                  color: Colors.grey,
+                  color: context.lightOr(Colors.grey, AppColors.dark.textSecondary),
                 ),
               ),
               const SizedBox(height: 4),
@@ -245,17 +245,17 @@ class _DashboardViewState extends State<DashboardView> {
                     size: 20,
                   ),
                 ),
-                const Icon(Icons.more_horiz, color: Colors.grey, size: 20),
+                Icon(Icons.more_horiz, color: context.lightOr(Colors.grey, AppColors.dark.textSecondary), size: 20),
               ],
             ),
             const SizedBox(height: 16),
             
             // Label
-            const Text(
+            Text(
               "Missed",
               style: TextStyle(
                 fontSize: 14,
-                color: Color(0xFF757575), // Grey text
+                color: context.lightOr(Color(0xFF757575), AppColors.dark.textSecondary), // Grey text
               ),
             ),
             const SizedBox(height: 4),
@@ -263,10 +263,10 @@ class _DashboardViewState extends State<DashboardView> {
             // Count
             Text(
               missedCalls.toString(),
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 28,
                 fontWeight: FontWeight.bold,
-                color: Colors.black87,
+                color: context.lightOr(Colors.black87, AppColors.dark.text),
               ),
             ),
             const SizedBox(height: 16),

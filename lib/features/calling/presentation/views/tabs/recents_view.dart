@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:mvvm_sip_demo/core/app_colors.dart';
 import 'package:provider/provider.dart';
 import 'package:intl/intl.dart';
 import 'package:mvvm_sip_demo/features/dialpad/presentation/viewmodels/dialpad_viewmodel.dart';
@@ -37,7 +38,7 @@ class RecentsView extends StatelessWidget {
                 call.name ?? call.number,
                 style: TextStyle(
                   fontWeight: FontWeight.bold,
-                  color: call.isMissed ? Colors.red : Colors.black,
+                  color: call.isMissed ? Colors.red : context.lightOr(Colors.black, AppColors.dark.text),
                 ),
               ),
               subtitle: Text(

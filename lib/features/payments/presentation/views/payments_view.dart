@@ -42,11 +42,11 @@ class _PaymentsViewState extends State<PaymentsView> {
         children: [
           // --- 1. Background Gradient & Blobs ---
           Container(
-            decoration: const BoxDecoration(
+            decoration: BoxDecoration(
               gradient: LinearGradient(
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
-                colors: [Color(0xFFE0E7FF), Color(0xFFF3F4F6)],
+                colors: context.isDark ? [AppColors.dark.page, AppColors.dark.page] : const [Color(0xFFE0E7FF), Color(0xFFF3F4F6)],
               ),
             ),
           ),
@@ -145,10 +145,10 @@ class _PaymentsViewState extends State<PaymentsView> {
                       }
                       
                       if (viewModel.payments.isEmpty) {
-                        return const Center(
+                        return Center(
                           child: Text(
                             "No recent transactions",
-                            style: TextStyle(color: Colors.grey),
+                            style: TextStyle(color: context.lightOr(Colors.grey, AppColors.dark.textSecondary)),
                           ),
                         );
                       }
@@ -243,10 +243,10 @@ class _PaymentsViewState extends State<PaymentsView> {
           Container(
             padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(
-              color: Colors.grey[200],
+              color: context.lightOr(Colors.grey[200]!, AppColors.dark.border),
               shape: BoxShape.circle,
             ),
-            child: const Icon(Icons.receipt_long, color: Colors.grey, size: 20),
+            child: Icon(Icons.receipt_long, color: context.lightOr(Colors.grey, AppColors.dark.textSecondary), size: 20),
           ),
           const SizedBox(width: 16),
           Expanded(
@@ -254,7 +254,7 @@ class _PaymentsViewState extends State<PaymentsView> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(title, style: const TextStyle(fontWeight: FontWeight.bold)),
-                Text(subtitle, style: TextStyle(fontSize: 12, color: Colors.grey[600])),
+                Text(subtitle, style: TextStyle(fontSize: 12, color: context.lightOr(Colors.grey[600]!, AppColors.dark.textSecondary))),
               ],
             ),
           ),

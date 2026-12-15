@@ -54,11 +54,11 @@ class _LoginViewState extends State<LoginView> {
           children: [
             // Global Background (Same as Login)
             Container(
-              decoration: const BoxDecoration(
+              decoration: BoxDecoration(
                 gradient: LinearGradient(
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
-                  colors: [Color(0xFFE0E7FF), Color(0xFFF3F4F6)],
+                  colors: context.isDark ? [AppColors.dark.page, AppColors.dark.page] : const [Color(0xFFE0E7FF), Color(0xFFF3F4F6)],
                 ),
               ),
             ),
@@ -71,7 +71,7 @@ class _LoginViewState extends State<LoginView> {
                 height: 300,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: WunzaColors.indigo.withValues(alpha: 0.2),
+                  color: context.isDark ? Colors.transparent : WunzaColors.indigo.withValues(alpha: 0.2),
                 ),
               ),
             ),
@@ -83,7 +83,7 @@ class _LoginViewState extends State<LoginView> {
                 height: 200,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: WunzaColors.blueAccent.withValues(alpha: 0.15),
+                  color: context.isDark ? Colors.transparent : WunzaColors.blueAccent.withValues(alpha: 0.15),
                 ),
               ),
             ),
@@ -99,8 +99,8 @@ class _LoginViewState extends State<LoginView> {
                     height: 100,
                   ),
                   const SizedBox(height: 24),
-                  const CircularProgressIndicator(
-                    valueColor: AlwaysStoppedAnimation<Color>(WunzaColors.primary),
+                  CircularProgressIndicator(
+                    valueColor: AlwaysStoppedAnimation<Color>(context.lightOr(WunzaColors.primary, AppColors.dark.accent)),
                   ),
                 ],
               ),
@@ -122,11 +122,11 @@ class _LoginViewState extends State<LoginView> {
               children: [
                 // Global Background
                 Container(
-                  decoration: const BoxDecoration(
+                  decoration: BoxDecoration(
                     gradient: LinearGradient(
                       begin: Alignment.topCenter,
                       end: Alignment.bottomCenter,
-                      colors: [Color(0xFFE0E7FF), Color(0xFFF3F4F6)],
+                      colors: context.isDark ? [AppColors.dark.page, AppColors.dark.page] : const [Color(0xFFE0E7FF), Color(0xFFF3F4F6)],
                     ),
                   ),
                 ),
@@ -138,7 +138,7 @@ class _LoginViewState extends State<LoginView> {
                     height: 300,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      color: WunzaColors.indigo.withValues(alpha: 0.2),
+                      color: context.isDark ? Colors.transparent : WunzaColors.indigo.withValues(alpha: 0.2),
                     ),
                   ),
                 ),
@@ -150,7 +150,7 @@ class _LoginViewState extends State<LoginView> {
                     height: 200,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      color: WunzaColors.blueAccent.withValues(alpha: 0.15),
+                      color: context.isDark ? Colors.transparent : WunzaColors.blueAccent.withValues(alpha: 0.15),
                     ),
                   ),
                 ),
@@ -165,12 +165,12 @@ class _LoginViewState extends State<LoginView> {
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          const Text(
+                          Text(
                             "Welcome Back",
                             style: TextStyle(
                               fontSize: 24,
                               fontWeight: FontWeight.bold,
-                              color: WunzaColors.textPrimary,
+                              color: context.lightOr(WunzaColors.textPrimary, AppColors.dark.text),
                             ),
                           ),
                           const SizedBox(height: 24),

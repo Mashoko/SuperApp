@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:mvvm_sip_demo/core/app_colors.dart';
 import 'package:provider/provider.dart';
 import 'package:intl/intl.dart';
 import '../../../../core/di/inject.dart';
@@ -28,18 +29,18 @@ class _AccountSummaryViewState extends State<AccountSummaryView> {
     return ChangeNotifierProvider.value(
       value: _viewModel,
       child: Scaffold(
-        backgroundColor: const Color(0xFFF2F5F9),
+        backgroundColor: context.lightOr(const Color(0xFFF2F5F9), AppColors.dark.page),
         appBar: AppBar(
-          backgroundColor: Colors.white,
+          backgroundColor: context.lightOr(Colors.white, AppColors.dark.surface),
           elevation: 0,
           leading: IconButton(
-            icon: const Icon(Icons.arrow_back_ios, color: Color(0xFFBD34D1)),
+            icon: Icon(Icons.arrow_back_ios, color: context.lightOr(Color(0xFFBD34D1), AppColors.dark.brand)),
             onPressed: () => Navigator.of(context).pop(),
           ),
-          title: const Text(
+          title: Text(
             'Account Services',
             style: TextStyle(
-              color: Color(0xFFBD34D1),
+              color: context.lightOr(Color(0xFFBD34D1), AppColors.dark.brand),
               fontWeight: FontWeight.w400,
               fontSize: 18,
             ),
@@ -58,12 +59,12 @@ class _AccountSummaryViewState extends State<AccountSummaryView> {
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    const Icon(Icons.wifi_off, size: 48, color: Colors.grey),
+                    Icon(Icons.wifi_off, size: 48, color: context.lightOr(Colors.grey, AppColors.dark.textSecondary)),
                     const SizedBox(height: 16),
                     Text(
                       viewModel.error!,
                       textAlign: TextAlign.center,
-                      style: const TextStyle(color: Colors.grey),
+                      style: TextStyle(color: context.lightOr(Colors.grey, AppColors.dark.textSecondary)),
                     ),
                     const SizedBox(height: 16),
                     ElevatedButton(
@@ -93,7 +94,7 @@ class _AccountSummaryViewState extends State<AccountSummaryView> {
                   // Account Card
                   Container(
                     decoration: BoxDecoration(
-                      color: Colors.white,
+                      color: context.lightOr(Colors.white, AppColors.dark.card),
                       borderRadius: BorderRadius.circular(20),
                       boxShadow: [
                         BoxShadow(
@@ -125,18 +126,18 @@ class _AccountSummaryViewState extends State<AccountSummaryView> {
                             Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                const Text(
+                                Text(
                                   'Account',
                                   style: TextStyle(
-                                    color: Colors.grey,
+                                    color: context.lightOr(Colors.grey, AppColors.dark.textSecondary),
                                     fontSize: 14,
                                   ),
                                 ),
                                 const SizedBox(height: 4),
                                 Text(
                                   username,
-                                  style: const TextStyle(
-                                    color: Color(0xFFBD34D1),
+                                  style: TextStyle(
+                                    color: context.lightOr(Color(0xFFBD34D1), AppColors.dark.brand),
                                     fontSize: 18,
                                     fontWeight: FontWeight.w500,
                                   ),
@@ -145,15 +146,15 @@ class _AccountSummaryViewState extends State<AccountSummaryView> {
                                 RichText(
                                   text: TextSpan(
                                     children: [
-                                      const TextSpan(
+                                      TextSpan(
                                         text: 'Alias: ',
                                         style: TextStyle(
-                                            color: Colors.grey, fontSize: 14),
+                                            color: context.lightOr(Colors.grey, AppColors.dark.textSecondary), fontSize: 14),
                                       ),
                                       TextSpan(
                                         text: alias,
-                                        style: const TextStyle(
-                                            color: Color(0xFFBD34D1),
+                                        style: TextStyle(
+                                            color: context.lightOr(Color(0xFFBD34D1), AppColors.dark.brand),
                                             fontSize: 14),
                                       ),
                                     ],
@@ -204,16 +205,16 @@ class _AccountSummaryViewState extends State<AccountSummaryView> {
                           padding: const EdgeInsets.all(20),
                           decoration: BoxDecoration(
                             color:
-                                const Color(0xFFFCE4EC).withValues(alpha: 0.5),
+                                context.lightOr(const Color(0xFFFCE4EC), AppColors.dark.brandSoft).withValues(alpha: 0.5),
                             borderRadius: BorderRadius.circular(15),
                           ),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              const Text(
+                              Text(
                                 'Balances',
                                 style: TextStyle(
-                                  color: Colors.grey,
+                                  color: context.lightOr(Colors.grey, AppColors.dark.textSecondary),
                                   fontSize: 14,
                                 ),
                               ),
@@ -222,17 +223,17 @@ class _AccountSummaryViewState extends State<AccountSummaryView> {
                                 mainAxisAlignment:
                                     MainAxisAlignment.spaceBetween,
                                 children: [
-                                  const Text(
+                                  Text(
                                     'Minutes:',
                                     style: TextStyle(
-                                      color: Colors.grey,
+                                      color: context.lightOr(Colors.grey, AppColors.dark.textSecondary),
                                       fontSize: 16,
                                     ),
                                   ),
                                   Text(
                                     viewModel.formattedMinutes,
-                                    style: const TextStyle(
-                                      color: Color(0xFFBD34D1),
+                                    style: TextStyle(
+                                      color: context.lightOr(Color(0xFFBD34D1), AppColors.dark.brand),
                                       fontSize: 16,
                                     ),
                                   ),
@@ -243,29 +244,29 @@ class _AccountSummaryViewState extends State<AccountSummaryView> {
                                 mainAxisAlignment:
                                     MainAxisAlignment.spaceBetween,
                                 children: [
-                                  const Text(
+                                  Text(
                                     'RTGS:',
                                     style: TextStyle(
-                                      color: Colors.grey,
+                                      color: context.lightOr(Colors.grey, AppColors.dark.textSecondary),
                                       fontSize: 16,
                                     ),
                                   ),
                                   viewModel.paymentsLoading
-                                      ? const SizedBox(
+                                      ? SizedBox(
                                           width: 72,
                                           height: 16,
                                           child: LinearProgressIndicator(
                                             borderRadius: BorderRadius.all(Radius.circular(4)),
-                                            color: Color(0xFFBD34D1),
-                                            backgroundColor: Color(0xFFEDE7F6),
+                                            color: context.lightOr(Color(0xFFBD34D1), AppColors.dark.brand),
+                                            backgroundColor: context.lightOr(Color(0xFFEDE7F6), AppColors.dark.brandSoft),
                                           ),
                                         )
                                       : Text(
                                           viewModel.paymentsBalance != null
                                               ? '\$${numberFormat.format(viewModel.paymentsBalance)}'
                                               : '—',
-                                          style: const TextStyle(
-                                            color: Color(0xFFBD34D1),
+                                          style: TextStyle(
+                                            color: context.lightOr(Color(0xFFBD34D1), AppColors.dark.brand),
                                             fontSize: 16,
                                             fontWeight: FontWeight.bold,
                                           ),
@@ -281,11 +282,11 @@ class _AccountSummaryViewState extends State<AccountSummaryView> {
                   const SizedBox(height: 25),
 
                   // Dashboard Header
-                  const Text(
+                  Text(
                     'My Dashboard',
                     style: TextStyle(
                       fontSize: 16,
-                      color: Colors.grey,
+                      color: context.lightOr(Colors.grey, AppColors.dark.textSecondary),
                       fontWeight: FontWeight.w500,
                     ),
                   ),
@@ -328,7 +329,7 @@ class _AccountSummaryViewState extends State<AccountSummaryView> {
   }) {
     return Container(
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.lightOr(Colors.white, AppColors.dark.card),
         borderRadius: BorderRadius.circular(15),
         boxShadow: [
           BoxShadow(
@@ -367,14 +368,14 @@ class _AccountSummaryViewState extends State<AccountSummaryView> {
                 Expanded(
                   child: Text(
                     title,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 16,
-                      color: Color(0xFF455A64),
+                      color: context.lightOr(Color(0xFF455A64), AppColors.dark.text),
                       fontWeight: FontWeight.w500,
                     ),
                   ),
                 ),
-                const Icon(Icons.chevron_right, color: Color(0xFFBD34D1)),
+                Icon(Icons.chevron_right, color: context.lightOr(Color(0xFFBD34D1), AppColors.dark.brand)),
               ],
             ),
           ),

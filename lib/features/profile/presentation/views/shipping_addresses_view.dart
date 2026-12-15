@@ -159,11 +159,11 @@ class _ShippingAddressesViewState extends State<ShippingAddressesView> {
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       Icon(Icons.location_off,
-                          size: 80, color: Colors.grey[400]),
+                          size: 80, color: context.lightOr(Colors.grey[400]!, AppColors.dark.textMuted)),
                       const SizedBox(height: 16),
                       Text('No addresses saved',
                           style: TextStyle(
-                              fontSize: 18, color: Colors.grey[600])),
+                              fontSize: 18, color: context.lightOr(Colors.grey[600]!, AppColors.dark.textSecondary))),
                       const SizedBox(height: 8),
                       ElevatedButton.icon(
                         onPressed: _showAddDialog,
@@ -181,11 +181,11 @@ class _ShippingAddressesViewState extends State<ShippingAddressesView> {
                     final addr = _addresses[index];
                     return Container(
                       decoration: BoxDecoration(
-                        color: Colors.white,
+                        color: context.lightOr(Colors.white, AppColors.dark.card),
                         borderRadius: BorderRadius.circular(12),
                         border: addr.isDefault
                             ? Border.all(
-                                color: WunzaColors.primary, width: 2)
+                                color: context.lightOr(WunzaColors.primary, AppColors.dark.accent), width: 2)
                             : null,
                         boxShadow: [
                           BoxShadow(
@@ -201,11 +201,11 @@ class _ShippingAddressesViewState extends State<ShippingAddressesView> {
                         leading: Container(
                           padding: const EdgeInsets.all(10),
                           decoration: BoxDecoration(
-                            color: WunzaColors.primary.withValues(alpha: 0.1),
+                            color: context.lightOr(WunzaColors.primary, AppColors.dark.accent).withValues(alpha: 0.1),
                             shape: BoxShape.circle,
                           ),
-                          child: const Icon(Icons.location_on,
-                              color: WunzaColors.primary),
+                          child: Icon(Icons.location_on,
+                              color: context.lightOr(WunzaColors.primary, AppColors.dark.accent)),
                         ),
                         title: Row(
                           children: [
@@ -218,14 +218,14 @@ class _ShippingAddressesViewState extends State<ShippingAddressesView> {
                                 padding: const EdgeInsets.symmetric(
                                     horizontal: 6, vertical: 2),
                                 decoration: BoxDecoration(
-                                  color: WunzaColors.primary
+                                  color: context.lightOr(WunzaColors.primary, AppColors.dark.accent)
                                       .withValues(alpha: 0.15),
                                   borderRadius: BorderRadius.circular(4),
                                 ),
-                                child: const Text('Default',
+                                child: Text('Default',
                                     style: TextStyle(
                                         fontSize: 10,
-                                        color: WunzaColors.primary,
+                                        color: context.lightOr(WunzaColors.primary, AppColors.dark.accent),
                                         fontWeight: FontWeight.bold)),
                               ),
                             ],
@@ -253,7 +253,7 @@ class _ShippingAddressesViewState extends State<ShippingAddressesView> {
       floatingActionButton: _addresses.isNotEmpty
           ? FloatingActionButton(
               onPressed: _showAddDialog,
-              backgroundColor: WunzaColors.primary,
+              backgroundColor: context.lightOr(WunzaColors.primary, AppColors.dark.accentFill),
               child: const Icon(Icons.add, color: Colors.white),
             )
           : null,

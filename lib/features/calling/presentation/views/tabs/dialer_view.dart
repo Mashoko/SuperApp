@@ -104,7 +104,7 @@ class _DialerViewState extends State<DialerView> {
                   child: Row(
                     children: [
                       IconButton(
-                        icon: const Icon(Icons.search, color: Colors.grey),
+                        icon: Icon(Icons.search, color: context.lightOr(Colors.grey, AppColors.dark.textSecondary)),
                         onPressed: () {},
                       ),
                       const SizedBox(width: 8),
@@ -122,7 +122,7 @@ class _DialerViewState extends State<DialerView> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                            if (loading)
-                             const Text('Loading...', style: TextStyle(fontSize: 12, color: Colors.grey))
+                             Text('Loading...', style: TextStyle(fontSize: 12, color: context.lightOr(Colors.grey, AppColors.dark.textSecondary)))
                            else ...[
                              Text(
                               'User: ${accountViewModel.alias ?? "Unknown"}',
@@ -130,7 +130,7 @@ class _DialerViewState extends State<DialerView> {
                             ),
                              Text(
                               _formatVoiceBalance(balance ?? 0),
-                              style: const TextStyle(fontSize: 14, color: Colors.grey),
+                              style: TextStyle(fontSize: 14, color: context.lightOr(Colors.grey, AppColors.dark.textSecondary)),
                             ),
                            ]
                         ],
@@ -228,7 +228,7 @@ class _DialerViewState extends State<DialerView> {
                   SizedBox(
                     width: 64,
                     child: IconButton(
-                      icon: const Icon(Icons.backspace_outlined, color: Colors.grey),
+                      icon: Icon(Icons.backspace_outlined, color: context.lightOr(Colors.grey, AppColors.dark.textSecondary)),
                       onPressed: _onBackspace,
                     ),
                   ),
@@ -290,9 +290,9 @@ class _DialerViewState extends State<DialerView> {
               if (subtext.isNotEmpty)
                 Text(
                   subtext,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 10,
-                    color: Colors.black54,
+                    color: context.lightOr(Colors.black54, AppColors.dark.textSecondary),
                     fontWeight: FontWeight.bold,
                   ),
                 ),

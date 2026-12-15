@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:mvvm_sip_demo/core/app_colors.dart';
 
 class AccountServicesView extends StatelessWidget {
   const AccountServicesView({super.key});
@@ -10,12 +11,12 @@ class AccountServicesView extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
+          Text(
             'Account Services',
             style: TextStyle(
               fontSize: 28,
               fontWeight: FontWeight.bold,
-              color: Colors.black,
+              color: context.lightOr(Colors.black, AppColors.dark.text),
             ),
           ),
           const SizedBox(height: 32),
@@ -34,7 +35,7 @@ class AccountServicesView extends StatelessWidget {
                 child: const Icon(Icons.person, size: 40, color: Color(0xFF00897B)),
               ),
               const SizedBox(width: 16),
-              const Column(
+              Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
@@ -43,7 +44,7 @@ class AccountServicesView extends StatelessWidget {
                   ),
                   Text(
                     'Registered Account',
-                    style: TextStyle(fontSize: 14, color: Colors.grey),
+                    style: TextStyle(fontSize: 14, color: context.lightOr(Colors.grey, AppColors.dark.textSecondary)),
                   ),
                   Text(
                     'Status: Registered',
@@ -51,11 +52,11 @@ class AccountServicesView extends StatelessWidget {
                   ),
                   Text(
                     'Minutes: 1 hr 35 min',
-                    style: TextStyle(fontSize: 14, color: Colors.grey),
+                    style: TextStyle(fontSize: 14, color: context.lightOr(Colors.grey, AppColors.dark.textSecondary)),
                   ),
                   Text(
                     'RTGS: -5:01',
-                    style: TextStyle(fontSize: 14, color: Colors.grey),
+                    style: TextStyle(fontSize: 14, color: context.lightOr(Colors.grey, AppColors.dark.textSecondary)),
                   ),
                 ],
               ),

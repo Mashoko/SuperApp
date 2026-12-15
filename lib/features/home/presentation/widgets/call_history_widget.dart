@@ -170,7 +170,7 @@ class CallHistoryWidget extends StatelessWidget {
       child: Center(
         child: Column(
           children: [
-            Icon(Icons.history, size: 48, color: Colors.grey[400]),
+            Icon(Icons.history, size: 48, color: context.lightOr(Colors.grey[400]!, AppColors.dark.textMuted)),
             const SizedBox(height: 12),
             Text(
               'No recent activity',

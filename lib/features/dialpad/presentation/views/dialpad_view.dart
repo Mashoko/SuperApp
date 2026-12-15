@@ -247,7 +247,7 @@ class _DialpadViewState extends State<DialpadView>
               ),
               child: const Icon(Icons.more_vert, color: Colors.white70, size: 22),
             ),
-            color: const Color(0xFF1E1E2E),
+            color: context.isDark ? AppColors.dark.card : const Color(0xFF1E1E2E),
             onSelected: (String value) {
               switch (value) {
                 case 'account':
@@ -317,9 +317,10 @@ class _DialpadViewState extends State<DialpadView>
                   width: 72,
                   height: 72,
                   decoration: BoxDecoration(
-                    gradient: WunzaColors.dialerCallGradient,
+                    color: context.isDark ? AppColors.dark.success : null,
+                    gradient: context.isDark ? null : WunzaColors.dialerCallGradient,
                     shape: BoxShape.circle,
-                    boxShadow: [
+                    boxShadow: context.isDark ? null : [
                       BoxShadow(
                         color: WunzaColors.blueAccent.withValues(alpha: 0.4),
                         blurRadius: 16,

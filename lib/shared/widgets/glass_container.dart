@@ -1,5 +1,6 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
+import 'package:mvvm_sip_demo/core/app_colors.dart';
 
 class GlassContainer extends StatelessWidget {
   final Widget child;
@@ -27,21 +28,28 @@ class GlassContainer extends StatelessWidget {
         filter: ImageFilter.blur(sigmaX: blur, sigmaY: blur),
         child: Container(
           padding: padding,
-          decoration: BoxDecoration(
-            color: color.withValues(alpha: opacity),
-            borderRadius: BorderRadius.circular(borderRadius),
-            border: Border.all(
-              color: Colors.white.withValues(alpha: 0.3), // Subtle shine border
-              width: 1.5,
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.1),
-                blurRadius: 16,
-                spreadRadius: 2,
-              )
-            ],
-          ),
+          // Dark mode: a solid card with a hairline border, no frosted glass.
+          decoration: context.isDark && color == Colors.white
+              ? BoxDecoration(
+                  color: AppColors.dark.card,
+                  borderRadius: BorderRadius.circular(borderRadius),
+                  border: Border.all(color: AppColors.dark.border),
+                )
+              : BoxDecoration(
+                  color: color.withValues(alpha: opacity),
+                  borderRadius: BorderRadius.circular(borderRadius),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.3), // Subtle shine border
+                    width: 1.5,
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.1),
+                      blurRadius: 16,
+                      spreadRadius: 2,
+                    )
+                  ],
+                ),
           child: child,
         ),
       ),

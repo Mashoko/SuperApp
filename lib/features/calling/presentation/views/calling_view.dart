@@ -21,10 +21,10 @@ class _CallingViewState extends State<CallingView> {
   late PageController _pageController;
 
   final List<Widget> _tabs = [
-     const DialerView(),
-     const RecentsView(),
-     const ContactsView(), // Replaced AccountServicesView with ContactsView
-     const SpeedTestView(),
+    const DialerView(),
+    const RecentsView(),
+    const ContactsView(), // Replaced AccountServicesView with ContactsView
+    const SpeedTestView(),
   ];
 
   @override
@@ -73,41 +73,45 @@ class _CallingViewState extends State<CallingView> {
         children: [
           // --- Background Gradient & Blobs (Matches HomeView) ---
           Container(
-            decoration: const BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [
-                  Color(0xFFE0E7FF), // Very light Indigo
-                  Color(0xFFF3F4F6), // Grey/White
-                ],
+            decoration: context.isDark
+                ? BoxDecoration(color: AppColors.dark.page)
+                : const BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        Color(0xFFE0E7FF), // Very light Indigo
+                        Color(0xFFF3F4F6), // Grey/White
+                      ],
+                    ),
+                  ),
+          ),
+          if (!context.isDark)
+            Positioned(
+              top: -100,
+              right: -100,
+              child: Container(
+                width: 300,
+                height: 300,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: WunzaColors.indigo.withValues(alpha: 0.2),
+                ),
               ),
             ),
-          ),
-          Positioned(
-            top: -100,
-            right: -100,
-            child: Container(
-              width: 300,
-              height: 300,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: WunzaColors.indigo.withValues(alpha: 0.2),
+          if (!context.isDark)
+            Positioned(
+              bottom: 100,
+              left: -50,
+              child: Container(
+                width: 200,
+                height: 200,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: WunzaColors.blueAccent.withValues(alpha: 0.15),
+                ),
               ),
             ),
-          ),
-          Positioned(
-            bottom: 100,
-            left: -50,
-            child: Container(
-              width: 200,
-              height: 200,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: WunzaColors.blueAccent.withValues(alpha: 0.15),
-              ),
-            ),
-          ),
 
           // --- Main Content ---
           SafeArea(
@@ -167,5 +171,3 @@ class _CallingViewState extends State<CallingView> {
     );
   }
 }
-
-

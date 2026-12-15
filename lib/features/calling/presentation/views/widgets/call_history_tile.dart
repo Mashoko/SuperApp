@@ -44,7 +44,7 @@ class CallHistoryTile extends StatelessWidget {
       // 1. Avatar / Circle Background
       leading: CircleAvatar(
         radius: 24,
-        backgroundColor: Colors.grey.shade200,
+        backgroundColor: context.lightOr(Colors.grey.shade200, AppColors.dark.border),
         child: !showGenericIcon && nameOrNumber.isNotEmpty
             ? Text(
                 nameOrNumber.substring(0, 1).toUpperCase(),
@@ -54,7 +54,7 @@ class CallHistoryTile extends StatelessWidget {
                   fontSize: 18,
                 ),
               )
-            : const Icon(Icons.person, color: Colors.grey),
+            : Icon(Icons.person, color: context.lightOr(Colors.grey, AppColors.dark.textSecondary)),
       ),
       // 2. Contact Name or Number
       title: Text(
@@ -72,7 +72,7 @@ class CallHistoryTile extends StatelessWidget {
               callType.capitalize(), 
               style: TextStyle(color: typeColor, fontSize: 13, fontWeight: FontWeight.w500),
             ),
-            Text(" • $dateLabel", style: TextStyle(fontSize: 13, color: Colors.grey[600])),
+            Text(" • $dateLabel", style: TextStyle(fontSize: 13, color: context.lightOr(Colors.grey[600]!, AppColors.dark.textSecondary))),
           ],
         ),
       ),

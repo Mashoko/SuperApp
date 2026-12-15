@@ -50,7 +50,7 @@ class WunzaSearchBar extends StatelessWidget {
               child: Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: WunzaColors.primary,
+                  color: context.lightOr(WunzaColors.primary, AppColors.dark.accent),
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: const Icon(Icons.tune, color: Colors.white),

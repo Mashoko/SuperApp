@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:mvvm_sip_demo/core/app_colors.dart';
 import 'dart:io';
 import 'package:provider/provider.dart';
 import 'package:flutter_contacts/flutter_contacts.dart';
@@ -190,15 +191,15 @@ class _ContactsViewState extends State<ContactsView> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Icon(Icons.contacts_outlined,
-                      size: 56, color: Colors.grey),
+                  Icon(Icons.contacts_outlined,
+                      size: 56, color: context.lightOr(Colors.grey, AppColors.dark.textSecondary)),
                   const SizedBox(height: 16),
                   Text(
                     isPermanentlyDenied
                         ? 'Contacts access is disabled. Enable it in Settings to see your contacts here.'
                         : 'Allow access to your contacts to see them here.',
                     textAlign: TextAlign.center,
-                    style: const TextStyle(color: Colors.black54),
+                    style: TextStyle(color: context.lightOr(Colors.black54, AppColors.dark.textSecondary)),
                   ),
                   const SizedBox(height: 20),
                   ElevatedButton(
@@ -276,7 +277,7 @@ class _ContactsViewState extends State<ContactsView> {
 
     final grouped = groupContactsByLetter(contacts);
     final letters = grouped.keys.toList();
-    final headerColor = widget.darkTheme ? Colors.white54 : Colors.grey;
+    final headerColor = widget.darkTheme ? Colors.white54 : context.lightOr(Colors.grey, AppColors.dark.textSecondary);
 
     return ListView.builder(
       physics: const AlwaysScrollableScrollPhysics(),
@@ -347,7 +348,7 @@ class _ContactsViewState extends State<ContactsView> {
         title: const Text('Contacts'),
         elevation: 0,
         backgroundColor: Colors.transparent,
-        foregroundColor: Colors.black,
+        foregroundColor: context.lightOr(Colors.black, AppColors.dark.text),
         actions: [
           IconButton(
             icon: const Icon(Icons.download),
@@ -388,10 +389,10 @@ class _ContactsViewState extends State<ContactsView> {
       color: Colors.transparent,
       child: TextField(
         controller: _searchController,
-        style: TextStyle(color: dark ? Colors.white : Colors.black87),
+        style: TextStyle(color: dark ? Colors.white : context.lightOr(Colors.black87, AppColors.dark.text)),
         decoration: InputDecoration(
           hintText: 'Search contacts...',
-          hintStyle: TextStyle(color: dark ? Colors.white38 : Colors.black38),
+          hintStyle: TextStyle(color: dark ? Colors.white38 : context.lightOr(Colors.black38, AppColors.dark.textMuted)),
           prefixIcon: Icon(Icons.search, color: dark ? Colors.white54 : null),
           filled: true,
           fillColor: dark ? Colors.white.withValues(alpha: 0.06) : Colors.white,

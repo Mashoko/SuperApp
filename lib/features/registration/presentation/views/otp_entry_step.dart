@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:mvvm_sip_demo/core/app_colors.dart';
 
 import '../otp_code.dart';
 import '../viewmodels/registration_viewmodel.dart';
@@ -92,7 +93,7 @@ class _OtpEntryStepState extends State<OtpEntryStep> {
         const SizedBox(height: 10),
         Text(
           'Enter the verification code sent to your WhatsApp.',
-          style: TextStyle(fontSize: 16, color: Colors.grey.shade700),
+          style: TextStyle(fontSize: 16, color: context.lightOr(Colors.grey.shade700, AppColors.dark.textSecondary)),
         ),
         if (vm.maskedPhone != null) ...[
           const SizedBox(height: 4),
@@ -168,7 +169,7 @@ class _OtpEntryStepState extends State<OtpEntryStep> {
                   ? Text(vm.statusMessage!,
                       key: const Key('otp-status'),
                       textAlign: TextAlign.center,
-                      style: TextStyle(fontSize: 14, color: Colors.grey.shade700))
+                      style: TextStyle(fontSize: 14, color: context.lightOr(Colors.grey.shade700, AppColors.dark.textSecondary)))
                   : const SizedBox.shrink(),
         ),
         const SizedBox(height: 12),

@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:mvvm_sip_demo/core/app_colors.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -153,7 +154,7 @@ class _ProfileViewState extends State<ProfileView> {
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
                     colors: isDark
-                        ? [Colors.black, const Color(0xFF1A1A2E)]
+                        ? [AppColors.dark.page, AppColors.dark.page]
                         : [Colors.blue.shade50, Colors.white],
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
@@ -182,7 +183,7 @@ class _ProfileViewState extends State<ProfileView> {
                                     CircleAvatar(
                                       radius: 55,
                                       backgroundColor: isDark
-                                          ? Colors.white24
+                                          ? AppColors.dark.border
                                           : Colors.grey.shade300,
                                       backgroundImage: _imageFile != null
                                           ? FileImage(_imageFile!)
@@ -196,8 +197,10 @@ class _ProfileViewState extends State<ProfileView> {
                                           : null,
                                     ),
                                     Container(
-                                      decoration: const BoxDecoration(
-                                        color: Colors.blueAccent,
+                                      decoration: BoxDecoration(
+                                        color: isDark
+                                            ? AppColors.dark.brandFill
+                                            : Colors.blueAccent,
                                         shape: BoxShape.circle,
                                       ),
                                       padding: const EdgeInsets.all(8),
@@ -233,7 +236,7 @@ class _ProfileViewState extends State<ProfileView> {
                                       style: TextStyle(
                                         fontSize: 14,
                                         color: isDark
-                                            ? Colors.white60
+                                            ? AppColors.dark.textSecondary
                                             : Colors.black54,
                                       ),
                                     ),
@@ -404,8 +407,9 @@ class _ProfileViewState extends State<ProfileView> {
       width: double.infinity,
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: isDark ? Colors.white.withValues(alpha: 0.05) : Colors.white,
+        color: isDark ? AppColors.dark.card : Colors.white,
         borderRadius: BorderRadius.circular(16),
+        border: isDark ? Border.all(color: AppColors.dark.border) : null,
         boxShadow: [
           if (!isDark)
             BoxShadow(
@@ -423,7 +427,7 @@ class _ProfileViewState extends State<ProfileView> {
             style: TextStyle(
               fontSize: 13,
               fontWeight: FontWeight.w600,
-              color: isDark ? Colors.white54 : Colors.black45,
+              color: isDark ? AppColors.dark.textSecondary : Colors.black45,
             ),
           ),
           const SizedBox(height: 12),
@@ -445,12 +449,12 @@ class _ProfileViewState extends State<ProfileView> {
       child: Row(
         children: [
           Icon(icon,
-              size: 18, color: isDark ? Colors.white54 : Colors.blueAccent),
+              size: 18, color: isDark ? AppColors.dark.brand : Colors.blueAccent),
           const SizedBox(width: 10),
           Text(
             '$label: ',
             style: TextStyle(
-                fontSize: 14, color: isDark ? Colors.white54 : Colors.black54),
+                fontSize: 14, color: isDark ? AppColors.dark.textSecondary : Colors.black54),
           ),
           Expanded(
             child: Text(
@@ -490,8 +494,9 @@ class _ProfileViewState extends State<ProfileView> {
         ),
         Container(
           decoration: BoxDecoration(
-            color: isDark ? Colors.white.withValues(alpha: 0.05) : Colors.white,
+            color: isDark ? AppColors.dark.card : Colors.white,
             borderRadius: BorderRadius.circular(16),
+            border: isDark ? Border.all(color: AppColors.dark.border) : null,
             boxShadow: [
               if (!isDark)
                 BoxShadow(
@@ -525,11 +530,11 @@ class _ProfileViewState extends State<ProfileView> {
           Container(
             padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(
-              color: isDark ? Colors.white10 : Colors.blue.shade50,
+              color: isDark ? AppColors.dark.brandSoft : Colors.blue.shade50,
               shape: BoxShape.circle,
             ),
             child:
-                Icon(icon, color: isDark ? Colors.white70 : Colors.blueAccent),
+                Icon(icon, color: isDark ? AppColors.dark.brand : Colors.blueAccent),
           ),
           if (showBadge)
             Positioned(
@@ -577,12 +582,12 @@ class _ProfileViewState extends State<ProfileView> {
         subtitle,
         style: TextStyle(
           fontSize: 13,
-          color: isDark ? Colors.white54 : Colors.black54,
+          color: isDark ? AppColors.dark.textSecondary : Colors.black54,
         ),
       ),
       trailing: trailing ??
           Icon(Icons.chevron_right,
-              color: isDark ? Colors.white54 : Colors.black54),
+              color: isDark ? AppColors.dark.textSecondary : Colors.black54),
       onTap: onTap,
     );
   }
