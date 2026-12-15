@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:mvvm_sip_demo/core/app_colors.dart';
 
 /// Glide Super App card: 20px radius, soft shadow, consistent padding.
 class GlideCard extends StatelessWidget {
@@ -17,19 +18,24 @@ class GlideCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bg = color ?? Theme.of(context).colorScheme.surface;
+    final dark = context.isDark;
+    final bg = color ?? (dark ? context.colors.card : Theme.of(context).colorScheme.surface);
     final card = Container(
       decoration: BoxDecoration(
         color: bg,
         borderRadius: BorderRadius.circular(20),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.06),
-            blurRadius: 10,
-            spreadRadius: 0,
-            offset: const Offset(0, 4),
-          ),
-        ],
+        // Dark: depth from the surface step and a hairline, not a shadow.
+        border: dark ? Border.all(color: context.colors.border) : null,
+        boxShadow: dark
+            ? null
+            : [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.06),
+                  blurRadius: 10,
+                  spreadRadius: 0,
+                  offset: const Offset(0, 4),
+                ),
+              ],
       ),
       child: Padding(
         padding: padding,

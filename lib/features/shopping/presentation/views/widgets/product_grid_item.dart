@@ -18,8 +18,9 @@ class ProductGridItem extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       decoration: BoxDecoration(
-        color: WunzaColors.premiumSurface,
+        color: context.colors.card,
         borderRadius: BorderRadius.circular(16),
+        border: context.isDark ? Border.all(color: context.colors.border) : null,
         boxShadow: [
           BoxShadow(
             color: Colors.black.withOpacity(0.05),
@@ -36,18 +37,18 @@ class ProductGridItem extends StatelessWidget {
             child: Container(
               width: double.infinity,
               padding: const EdgeInsets.all(16),
-              decoration: const BoxDecoration(
-                color: WunzaColors.premiumGrey,
+              decoration: BoxDecoration(
+                color: context.colors.inset,
                 borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
               ),
               child: CachedNetworkImage(
                 imageUrl: product.imageUrl,
                 fit: BoxFit.contain,
                 placeholder: (context, url) => Center(
-                   child: Icon(Icons.image, color: Colors.grey[300]),
+                   child: Icon(Icons.image, color: context.colors.textMuted),
                 ),
                 errorWidget: (context, url, error) => Center(
-                   child: Icon(Icons.image_not_supported, color: Colors.grey[300]),
+                   child: Icon(Icons.image_not_supported, color: context.colors.textMuted),
                 ),
               ),
             ),
@@ -66,7 +67,7 @@ class ProductGridItem extends StatelessWidget {
                   style: Theme.of(context).textTheme.titleMedium?.copyWith(
                     fontSize: 14,
                     fontWeight: FontWeight.w600,
-                    color: WunzaColors.premiumText,
+                    color: context.colors.text,
                   ),
                 ),
                 // Unit of measure, only when the shop set one.
@@ -75,7 +76,7 @@ class ProductGridItem extends StatelessWidget {
                   Text(
                     product.unitLabel!,
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: WunzaColors.textSecondary,
+                      color: context.colors.textSecondary,
                       fontSize: 12,
                     ),
                   ),
@@ -87,7 +88,7 @@ class ProductGridItem extends StatelessWidget {
                      Text(
                       '\$${product.price.toStringAsFixed(2)}',
                       style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                            color: WunzaColors.premiumText,
+                            color: context.colors.text,
                             fontWeight: FontWeight.bold,
                             fontSize: 16,
                           ),

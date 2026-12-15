@@ -33,8 +33,9 @@ class ProductCard extends StatelessWidget {
       onTap: onTap,
       child: Container(
         decoration: BoxDecoration(
-          color: WunzaColors.surface,
+          color: context.colors.card,
           borderRadius: BorderRadius.circular(isSmall ? 8 : 12),
+          border: context.isDark ? Border.all(color: context.colors.border) : null,
           boxShadow: [
             BoxShadow(
               color: Colors.black.withValues(alpha: 0.05),
@@ -59,11 +60,11 @@ class ProductCard extends StatelessWidget {
                       fit: BoxFit.cover,
                       width: double.infinity,
                       placeholder: (context, url) => Container(
-                        color: Colors.grey[200],
+                        color: context.colors.inset,
                         child: const Center(child: CircularProgressIndicator(strokeWidth: 2)),
                       ),
                       errorWidget: (context, url, error) => Container(
-                        color: Colors.grey[200],
+                        color: context.colors.inset,
                         child: const Icon(Icons.error, size: 16),
                       ),
                     ),
@@ -103,7 +104,7 @@ class ProductCard extends StatelessWidget {
                           child: Icon(
                             isFavorited ? Icons.favorite : Icons.favorite_border,
                             size: 18,
-                            color: isFavorited ? WunzaColors.padGradientEnd : WunzaColors.textSecondary,
+                            color: isFavorited ? WunzaColors.padGradientEnd : context.colors.textSecondary,
                           ),
                         ),
                       ),
@@ -139,13 +140,13 @@ class ProductCard extends StatelessWidget {
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                                    color: WunzaColors.textSecondary,
+                                    color: context.colors.textSecondary,
                                   ),
                             ),
                           ),
                         if (product.verifiedSeller) ...[
                           const SizedBox(width: 4),
-                          const Icon(Icons.verified, size: 14, color: WunzaColors.primary),
+                          Icon(Icons.verified, size: 14, color: context.colors.accent),
                         ],
                       ],
                     ),
@@ -159,7 +160,7 @@ class ProductCard extends StatelessWidget {
                         Text(
                           '${product.averageRating.toStringAsFixed(1)} (${product.reviewCount})',
                           style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                                color: WunzaColors.textSecondary,
+                                color: context.colors.textSecondary,
                               ),
                         ),
                       ],
@@ -169,12 +170,12 @@ class ProductCard extends StatelessWidget {
                     const SizedBox(height: 4),
                     Row(
                       children: [
-                        Icon(Icons.local_shipping_outlined, size: 14, color: WunzaColors.textSecondary),
+                        Icon(Icons.local_shipping_outlined, size: 14, color: context.colors.textSecondary),
                         const SizedBox(width: 4),
                         Text(
                           'Delivery',
                           style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                                color: WunzaColors.textSecondary,
+                                color: context.colors.textSecondary,
                               ),
                         ),
                       ],
@@ -196,7 +197,7 @@ class ProductCard extends StatelessWidget {
                                 Text(
                                   '\$${(hasDiscount ? product.discountPrice! : product.price).toStringAsFixed(isSmall ? 0 : 2)}',
                                   style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                                        color: Colors.black,
+                                        color: context.colors.text,
                                         fontWeight: FontWeight.bold,
                                         fontSize: isSmall ? 12 : 18,
                                       ),
@@ -206,7 +207,7 @@ class ProductCard extends StatelessWidget {
                                   Text(
                                     'USD',
                                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                                          color: WunzaColors.primary,
+                                          color: context.colors.accent,
                                           fontSize: 12,
                                           fontWeight: FontWeight.bold,
                                         ),
@@ -219,7 +220,7 @@ class ProductCard extends StatelessWidget {
                               Text(
                                 '\$${product.price.toStringAsFixed(2)}',
                                 style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                                      color: WunzaColors.textSecondary,
+                                      color: context.colors.textSecondary,
                                       decoration: TextDecoration.lineThrough,
                                     ),
                               ),
@@ -229,10 +230,10 @@ class ProductCard extends StatelessWidget {
                       ),
                       GestureDetector(
                         onTap: onAddToCart,
-                        child: const Icon(
+                        child: Icon(
                           Icons.shopping_cart_outlined,
                           size: 24,
-                          color: Colors.black,
+                          color: context.colors.text,
                         ),
                       ),
                     ],

@@ -149,6 +149,8 @@ class _HomeViewState extends State<HomeView> {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.colors;
+    final dark = context.isDark;
     // Shows a pending KYC reminder once, after the first frame.
     return KycReminderHost(
       child: Scaffold(
@@ -159,8 +161,8 @@ class _HomeViewState extends State<HomeView> {
                 gradient: LinearGradient(
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
-                  colors: _currentIndex == 0
-                      ? const [SimColors.page, SimColors.page]
+                  colors: _currentIndex == 0 || dark
+                      ? [c.page, c.page]
                       : const [WunzaColors.glideNeutral, Color(0xFFE8E8ED)],
                 ),
               ),
@@ -173,8 +175,8 @@ class _HomeViewState extends State<HomeView> {
                 height: _currentIndex == 0 ? 230 : 220,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: _currentIndex == 0
-                      ? SimColors.pageCircle
+                  color: _currentIndex == 0 || dark
+                      ? c.pageAccent
                       : WunzaColors.glidePrimary.withValues(alpha: 0.08),
                 ),
               ),
@@ -302,7 +304,7 @@ class _GlideHomeTabState extends State<_GlideHomeTab> {
         );
 
         return SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(0, 6, 0, 140),
+          padding: const EdgeInsets.fromLTRB(0, 6, 0, 200),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -384,14 +386,15 @@ class _CardActionsRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.colors;
     final style = OutlinedButton.styleFrom(
-      foregroundColor: SimColors.brand,
-      side: const BorderSide(color: SimColors.pillBorder),
-      backgroundColor: Colors.white,
+      foregroundColor: c.brand,
+      side: BorderSide(color: c.border),
+      backgroundColor: c.surface,
       minimumSize: const Size(0, 44),
       padding: const EdgeInsets.symmetric(horizontal: 14),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-      textStyle: jakarta(14, 600, SimColors.brand),
+      textStyle: jakarta(14, 600, c.brand),
     );
     return Center(
       child: ConstrainedBox(
@@ -530,6 +533,8 @@ class _QuickActionTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final dark = context.isDark;
+    final accent = qa.color.on(context);
     return ScaleTapWrapper(
       onTap: qa.onTap,
       child: SizedBox(
@@ -541,11 +546,13 @@ class _QuickActionTile extends StatelessWidget {
               width: 54,
               height: 54,
               decoration: BoxDecoration(
-                color: qa.color.withValues(alpha: 0.1),
+                // Dark: an elevated tile with the service colour only on the icon.
+                color: dark ? context.colors.surface : qa.color.withValues(alpha: 0.1),
                 borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: qa.color.withValues(alpha: 0.18), width: 1),
+                border: Border.all(
+                    color: dark ? context.colors.border : qa.color.withValues(alpha: 0.18), width: 1),
               ),
-              child: Icon(qa.icon, color: qa.color, size: 26),
+              child: Icon(qa.icon, color: accent, size: 26),
             ),
             const SizedBox(height: 8),
             Text(
@@ -556,7 +563,7 @@ class _QuickActionTile extends StatelessWidget {
               style: Theme.of(context)
                   .textTheme
                   .labelMedium
-                  ?.copyWith(fontWeight: FontWeight.w600),
+                  ?.copyWith(fontWeight: FontWeight.w600, color: context.colors.textSecondary),
             ),
           ],
         ),

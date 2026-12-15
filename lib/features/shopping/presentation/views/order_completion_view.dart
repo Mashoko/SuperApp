@@ -18,7 +18,7 @@ class OrderCompletionView extends StatelessWidget {
           children: [
             // Status Stepper
             Container(
-              color: WunzaColors.surface,
+              color: context.colors.card,
               padding: const EdgeInsets.symmetric(vertical: 24),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceEvenly,
@@ -40,7 +40,7 @@ class OrderCompletionView extends StatelessWidget {
               margin: const EdgeInsets.symmetric(horizontal: 16),
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
-                color: WunzaColors.surface,
+                color: context.colors.card,
                 borderRadius: BorderRadius.circular(12),
               ),
               child: Row(
@@ -49,10 +49,10 @@ class OrderCompletionView extends StatelessWidget {
                     width: 50,
                     height: 50,
                     decoration: BoxDecoration(
-                      color: Colors.grey[200],
+                      color: context.colors.inset,
                       borderRadius: BorderRadius.circular(8),
                     ),
-                    child: const Icon(Icons.store, color: WunzaColors.primary),
+                    child: Icon(Icons.store, color: context.colors.accent),
                   ),
                   const SizedBox(width: 16),
                   Column(
@@ -72,11 +72,11 @@ class OrderCompletionView extends StatelessWidget {
                   ),
                   const Spacer(),
                   IconButton(
-                    icon: const Icon(Icons.message_outlined, color: WunzaColors.primary),
+                    icon: Icon(Icons.message_outlined, color: context.colors.accent),
                     onPressed: () {},
                   ),
                   IconButton(
-                    icon: const Icon(Icons.phone_outlined, color: WunzaColors.primary),
+                    icon: Icon(Icons.phone_outlined, color: context.colors.accent),
                     onPressed: () {},
                   ),
                 ],
@@ -89,7 +89,7 @@ class OrderCompletionView extends StatelessWidget {
               margin: const EdgeInsets.symmetric(horizontal: 16),
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
-                color: WunzaColors.surface,
+                color: context.colors.card,
                 borderRadius: BorderRadius.circular(12),
               ),
               child: Column(
@@ -115,7 +115,7 @@ class OrderCompletionView extends StatelessWidget {
               margin: const EdgeInsets.symmetric(horizontal: 16),
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
-                color: WunzaColors.surface,
+                color: context.colors.card,
                 borderRadius: BorderRadius.circular(12),
               ),
               child: Column(
@@ -145,21 +145,21 @@ class OrderCompletionView extends StatelessWidget {
           width: 32,
           height: 32,
           decoration: BoxDecoration(
-            color: isCompleted ? WunzaColors.primary : Colors.grey[300],
+            color: isCompleted ? context.colors.accent : context.colors.textMuted,
             shape: BoxShape.circle,
-            border: isCurrent ? Border.all(color: WunzaColors.primary, width: 2) : null,
+            border: isCurrent ? Border.all(color: context.colors.accent, width: 2) : null,
           ),
           child: Icon(
             Icons.check,
             size: 16,
-            color: isCompleted ? Colors.white : Colors.grey[500],
+            color: isCompleted ? Colors.white : context.colors.textMuted,
           ),
         ),
         const SizedBox(height: 8),
         Text(
           label,
           style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: isCompleted ? WunzaColors.primary : Colors.grey[500],
+                color: isCompleted ? context.colors.accent : context.colors.textMuted,
                 fontWeight: isCompleted ? FontWeight.bold : FontWeight.normal,
               ),
         ),
@@ -172,7 +172,7 @@ class OrderCompletionView extends StatelessWidget {
     return Expanded(
       child: Container(
         height: 2,
-        color: isCompleted ? WunzaColors.primary : Colors.grey[300],
+        color: isCompleted ? context.colors.accent : context.colors.textMuted,
       ),
     );
   }

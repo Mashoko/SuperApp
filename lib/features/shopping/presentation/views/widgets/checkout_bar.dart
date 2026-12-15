@@ -25,7 +25,7 @@ class CheckoutBar extends StatelessWidget {
         child: SizedBox(
           height: 80,
           child: GlassContainer(
-            color: WunzaColors.primary.withValues(alpha: 0.9),
+            color: context.colors.accent.withValues(alpha: 0.9),
             borderRadius: 40,
             blur: 10,
             child: Stack(

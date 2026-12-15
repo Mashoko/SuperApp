@@ -140,7 +140,7 @@ class _PaymentStatusViewState extends State<PaymentStatusView>
         OutlinedButton(
           key: const Key('check-again'),
           onPressed: vm.isChecking ? null : vm.checkNow,
-          style: _outlined,
+          style: _outlined(context),
           child: Text(vm.isChecking ? 'Checking...' : 'Check again'),
         ),
         const SizedBox(height: 16),
@@ -148,7 +148,7 @@ class _PaymentStatusViewState extends State<PaymentStatusView>
           'You can close this screen. The payment keeps going, and we will '
           'pick it up again the next time you open checkout.',
           textAlign: TextAlign.center,
-          style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: WunzaColors.textSecondary),
+          style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: context.colors.textSecondary),
         ),
       ];
     }
@@ -171,9 +171,9 @@ class _PaymentStatusViewState extends State<PaymentStatusView>
   }
 }
 
-final ButtonStyle _outlined = OutlinedButton.styleFrom(
-  foregroundColor: WunzaColors.primary,
-  side: const BorderSide(color: WunzaColors.primary),
+ButtonStyle _outlined(BuildContext context) => OutlinedButton.styleFrom(
+  foregroundColor: context.colors.accent,
+  side: BorderSide(color: context.colors.accent),
   minimumSize: const Size.fromHeight(52),
   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
   textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
@@ -188,7 +188,7 @@ class _PrimaryButton extends StatelessWidget {
   Widget build(BuildContext context) => FilledButton(
         onPressed: onPressed,
         style: FilledButton.styleFrom(
-          backgroundColor: WunzaColors.primary,
+          backgroundColor: context.colors.accentFill,
           minimumSize: const Size.fromHeight(52),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
           textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
@@ -201,26 +201,26 @@ class _StatusHeader extends StatelessWidget {
   const _StatusHeader({required this.payment});
   final ShopPayment payment;
 
-  ({IconData icon, Color color, String title}) get _look {
+  ({IconData icon, Color color, String title}) _lookFor(BuildContext context) {
     switch (payment.status) {
       case 'paid':
         return (icon: Icons.check_circle_outline, color: WunzaColors.success, title: 'Order confirmed');
       case 'cancelled':
-        return (icon: Icons.cancel_outlined, color: WunzaColors.textSecondary, title: 'Payment cancelled');
+        return (icon: Icons.cancel_outlined, color: context.colors.textSecondary, title: 'Payment cancelled');
       case 'expired':
-        return (icon: Icons.timer_off_outlined, color: WunzaColors.textSecondary, title: 'Payment timed out');
+        return (icon: Icons.timer_off_outlined, color: context.colors.textSecondary, title: 'Payment timed out');
       case 'failed':
         return (icon: Icons.error_outline, color: WunzaColors.error, title: 'Payment not completed');
       default:
         return payment.isCard
-            ? (icon: Icons.credit_card, color: WunzaColors.primary, title: 'Waiting for Paynow')
-            : (icon: Icons.phone_android, color: WunzaColors.primary, title: 'Waiting for your approval');
+            ? (icon: Icons.credit_card, color: context.colors.accent, title: 'Waiting for Paynow')
+            : (icon: Icons.phone_android, color: context.colors.accent, title: 'Waiting for your approval');
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final look = _look;
+    final look = _lookFor(context);
     final theme = Theme.of(context);
     return Semantics(
       liveRegion: true,
@@ -241,14 +241,14 @@ class _StatusHeader extends StatelessWidget {
             const SizedBox(height: 8),
             Text(payment.instructions!,
                 textAlign: TextAlign.center,
-                style: theme.textTheme.bodyMedium?.copyWith(color: WunzaColors.textSecondary)),
+                style: theme.textTheme.bodyMedium?.copyWith(color: context.colors.textSecondary)),
           ],
           if (payment.isOpen) ...[
             const SizedBox(height: 20),
-            const SizedBox(
+            SizedBox(
               width: 24,
               height: 24,
-              child: CircularProgressIndicator(strokeWidth: 2.5, color: WunzaColors.primary),
+              child: CircularProgressIndicator(strokeWidth: 2.5, color: context.colors.accent),
             ),
           ],
         ],
@@ -264,7 +264,7 @@ class _Summary extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final muted = theme.textTheme.bodyMedium?.copyWith(color: WunzaColors.textSecondary);
+    final muted = theme.textTheme.bodyMedium?.copyWith(color: context.colors.textSecondary);
     Widget row(String label, String value, {TextStyle? style}) => Padding(
           padding: const EdgeInsets.symmetric(vertical: 6),
           child: Row(

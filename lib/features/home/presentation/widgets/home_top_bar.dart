@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:mvvm_sip_demo/core/app_colors.dart';
 
 import 'sim_wallet/sim_wallet_card.dart';
 
@@ -43,7 +44,7 @@ class HomeTopBar extends StatelessWidget {
                         key: const Key('home-greeting'),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: jakarta(20, 800, SimColors.ink, height: 1.2),
+                        style: jakarta(20, 800, context.colors.text, height: 1.2),
                       ),
                     ),
                     const SizedBox(height: 10),
@@ -87,9 +88,9 @@ class _BellButton extends StatelessWidget {
               tooltip: 'Notifications',
               padding: EdgeInsets.zero,
               constraints: const BoxConstraints.tightFor(width: 44, height: 44),
-              style: _focusRing(const CircleBorder()),
-              icon: const Icon(Icons.notifications_none_rounded,
-                  size: 24, color: SimColors.brand),
+              style: _focusRing(context, const CircleBorder()),
+              icon: Icon(Icons.notifications_none_rounded,
+                  size: 24, color: context.colors.brand),
             ),
             if (count > 0)
               Positioned(
@@ -101,13 +102,13 @@ class _BellButton extends StatelessWidget {
                     constraints: const BoxConstraints(minWidth: 18, minHeight: 18),
                     padding: const EdgeInsets.symmetric(horizontal: 4),
                     decoration: BoxDecoration(
-                      color: SimColors.topUp,
+                      color: context.colors.cta,
                       borderRadius: BorderRadius.circular(9),
-                      border: Border.all(color: Colors.white, width: 1.5),
+                      border: Border.all(color: context.colors.page, width: 1.5),
                     ),
                     alignment: Alignment.center,
                     child: Text(count > 9 ? '9+' : '$count',
-                        style: jakarta(10, 800, SimColors.topUpText)),
+                        style: jakarta(10, 800, context.colors.onCta)),
                   ),
                 ),
               ),
@@ -132,19 +133,24 @@ class _ProfileButton extends StatelessWidget {
         onPressed: onPressed,
         tooltip: 'Profile',
         padding: EdgeInsets.zero,
-        style: _focusRing(const CircleBorder(side: BorderSide(color: Colors.white, width: 2)))
-            .copyWith(backgroundColor: const WidgetStatePropertyAll(SimColors.avatarFill)),
-        icon: const Icon(Icons.person_rounded, size: 26, color: SimColors.brand),
+        style: _focusRing(
+                context,
+                CircleBorder(
+                    side: BorderSide(
+                        color: context.isDark ? context.colors.border : Colors.white,
+                        width: context.isDark ? 1 : 2)))
+            .copyWith(backgroundColor: WidgetStatePropertyAll(context.colors.brandSoft)),
+        icon: Icon(Icons.person_outline_rounded, size: 26, color: context.colors.brand),
       ),
     );
   }
 }
 
 /// Visible 3px ring when focused from a keyboard or switch device.
-ButtonStyle _focusRing(OutlinedBorder shape) => ButtonStyle(
+ButtonStyle _focusRing(BuildContext context, OutlinedBorder shape) => ButtonStyle(
       shape: WidgetStatePropertyAll(shape),
       side: WidgetStateProperty.resolveWith((states) => states.contains(WidgetState.focused)
-          ? const BorderSide(color: SimColors.brand, width: 3)
+          ? BorderSide(color: context.colors.brand, width: 3)
           : shape.side),
     );
 
@@ -159,21 +165,21 @@ class _WalletChip extends StatelessWidget {
       key: const Key('home-balance-pill'),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.isDark ? context.colors.brandSoft : Colors.white,
         borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: SimColors.pillBorder),
+        border: Border.all(color: context.colors.border),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.account_balance_wallet_outlined, size: 15, color: SimColors.brand),
+          Icon(Icons.account_balance_wallet_outlined, size: 15, color: context.colors.brand),
           const SizedBox(width: 7),
           Flexible(
             child: Text(
               label,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: jakarta(13, 600, SimColors.brand),
+              style: jakarta(13, 600, context.colors.brand),
             ),
           ),
         ],

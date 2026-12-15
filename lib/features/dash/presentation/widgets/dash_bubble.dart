@@ -24,11 +24,14 @@ class DashBubble extends StatelessWidget {
                 width: 56,
                 height: 56,
                 decoration: BoxDecoration(
-                  color: WunzaColors.glidePrimary,
+                  color: context.isDark ? context.colors.brandFill : WunzaColors.glidePrimary,
                   shape: BoxShape.circle,
+                  border: context.isDark
+                      ? Border.all(color: Colors.white.withValues(alpha: 0.12))
+                      : null,
                   boxShadow: [
                     BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.25),
+                      color: Colors.black.withValues(alpha: context.isDark ? 0.5 : 0.25),
                       blurRadius: 12,
                       offset: const Offset(0, 4),
                     ),
@@ -49,7 +52,7 @@ class DashBubble extends StatelessWidget {
                   decoration: BoxDecoration(
                     color: WunzaColors.glideAccent,
                     shape: BoxShape.circle,
-                    border: Border.all(color: Colors.white, width: 2),
+                    border: Border.all(color: context.colors.page, width: 2),
                   ),
                 ),
               ),

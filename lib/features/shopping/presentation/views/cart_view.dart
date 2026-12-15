@@ -102,13 +102,13 @@ class CartView extends StatelessWidget {
             Container(
               padding: const EdgeInsets.all(24),
               decoration: BoxDecoration(
-                color: WunzaColors.primary.withValues(alpha: 0.1),
+                color: context.colors.accent.withValues(alpha: 0.1),
                 shape: BoxShape.circle,
               ),
-              child: const Icon(
+              child: Icon(
                 Icons.shopping_cart_outlined,
                 size: 64,
-                color: WunzaColors.primary,
+                color: context.colors.accent,
               ),
             ),
             const SizedBox(height: 24),
@@ -121,7 +121,7 @@ class CartView extends StatelessWidget {
               'Looks like you haven\'t added anything to your cart yet.',
               textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                    color: WunzaColors.textSecondary,
+                    color: context.colors.textSecondary,
                   ),
             ),
             const SizedBox(height: 32),
@@ -146,7 +146,7 @@ class CartView extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: WunzaColors.surface,
+        color: context.colors.card,
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(alpha: 0.1),
@@ -169,7 +169,7 @@ class CartView extends StatelessWidget {
                 Text(
                   '\$${total.toStringAsFixed(2)}',
                   style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                        color: WunzaColors.primary,
+                        color: context.colors.accent,
                         fontWeight: FontWeight.bold,
                       ),
                 ),
@@ -183,7 +183,7 @@ class CartView extends StatelessWidget {
                   Navigator.pushNamed(context, Routes.checkout);
                 },
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: WunzaColors.primary, // Orange
+                  backgroundColor: context.colors.accentFill, // Orange
                   foregroundColor: Colors.white,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(24),

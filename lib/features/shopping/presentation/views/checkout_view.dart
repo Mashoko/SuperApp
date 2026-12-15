@@ -185,28 +185,28 @@ class _CheckoutViewState extends State<CheckoutView> {
                     padding: const EdgeInsets.symmetric(
                         horizontal: 16, vertical: 12),
                     decoration: BoxDecoration(
-                      color: Colors.green.shade50,
+                      color: context.colors.success.withValues(alpha: 0.12),
                       borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: Colors.green.shade200),
+                      border: Border.all(color: context.colors.success.withValues(alpha: 0.4)),
                     ),
                     child: Row(
                       children: [
-                        const Icon(Icons.check_circle,
-                            color: Colors.green, size: 20),
+                        Icon(Icons.check_circle,
+                            color: context.colors.success, size: 20),
                         const SizedBox(width: 12),
                         Expanded(
                           child: Text(
                             '${viewModel.discountCode} Applied',
-                            style: const TextStyle(
-                              color: Colors.green,
+                            style: TextStyle(
+                              color: context.colors.success,
                               fontWeight: FontWeight.bold,
                             ),
                           ),
                         ),
                         GestureDetector(
                           onTap: () => viewModel.removeDiscount(),
-                          child: const Icon(Icons.close,
-                              size: 20, color: Colors.green),
+                          child: Icon(Icons.close,
+                              size: 20, color: context.colors.success),
                         ),
                       ],
                     ),
@@ -224,20 +224,20 @@ class _CheckoutViewState extends State<CheckoutView> {
                           padding: const EdgeInsets.symmetric(
                               horizontal: 16, vertical: 12),
                           decoration: BoxDecoration(
-                            color: Colors.white,
+                            color: context.colors.card,
                             borderRadius: BorderRadius.circular(12),
-                            border: Border.all(color: Colors.grey.shade200),
+                            border: Border.all(color: context.colors.border),
                           ),
                           child: Row(
                             children: [
                               Container(
                                 padding: const EdgeInsets.all(8),
-                                decoration: const BoxDecoration(
-                                  color: Color(0xFFFFF0E6), // Light orange
+                                decoration: BoxDecoration(
+                                  color: context.colors.cta.withValues(alpha: 0.14),
                                   shape: BoxShape.circle,
                                 ),
-                                child: const Icon(Icons.percent,
-                                    color: WunzaColors.primary, size: 20),
+                                child: Icon(Icons.percent,
+                                    color: context.colors.accent, size: 20),
                               ),
                               const SizedBox(width: 16),
                               Expanded(
@@ -253,7 +253,7 @@ class _CheckoutViewState extends State<CheckoutView> {
                                       Text(
                                         'Use your promo code or voucher',
                                         style: TextStyle(
-                                            color: Colors.grey[500],
+                                            color: context.colors.textMuted,
                                             fontSize: 12),
                                       ),
                                   ],
@@ -280,7 +280,7 @@ class _CheckoutViewState extends State<CheckoutView> {
                                   decoration: InputDecoration(
                                     hintText: "Enter voucher",
                                     filled: true,
-                                    fillColor: Colors.grey[100],
+                                    fillColor: context.colors.inset,
                                     border: OutlineInputBorder(
                                       borderRadius: BorderRadius.circular(8),
                                       borderSide: BorderSide.none,
@@ -303,7 +303,7 @@ class _CheckoutViewState extends State<CheckoutView> {
                                   }
                                 },
                                 style: ElevatedButton.styleFrom(
-                                  backgroundColor: WunzaColors.primary,
+                                  backgroundColor: context.colors.accentFill,
                                   shape: RoundedRectangleBorder(
                                       borderRadius: BorderRadius.circular(8)),
                                   padding: const EdgeInsets.symmetric(
@@ -332,7 +332,7 @@ class _CheckoutViewState extends State<CheckoutView> {
                 if (discount > 0)
                   _buildSummaryRow(
                       'Discount (${viewModel.discountCode})', -discount,
-                      color: Colors.green),
+                      color: context.colors.success),
                 const Divider(height: 32),
                 _buildSummaryRow('Total', total, isTotal: true),
 
@@ -344,7 +344,7 @@ class _CheckoutViewState extends State<CheckoutView> {
                   child: ElevatedButton(
                     onPressed: _paying ? null : () => _pay(viewModel),
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: WunzaColors.primary, // Orange
+                      backgroundColor: context.colors.accentFill, // Orange
                       foregroundColor: Colors.white,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(24),
@@ -384,7 +384,7 @@ class _CheckoutViewState extends State<CheckoutView> {
       margin: const EdgeInsets.only(bottom: 16),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.colors.card,
         borderRadius: BorderRadius.circular(12),
         boxShadow: [
           BoxShadow(
@@ -405,7 +405,7 @@ class _CheckoutViewState extends State<CheckoutView> {
               height: 80,
               fit: BoxFit.cover,
               errorBuilder: (c, o, s) =>
-                  Container(color: Colors.grey[200], width: 80, height: 80),
+                  Container(color: context.colors.inset, width: 80, height: 80),
             ),
           ),
           const SizedBox(width: 16),
@@ -425,7 +425,7 @@ class _CheckoutViewState extends State<CheckoutView> {
                             fontWeight: FontWeight.bold, fontSize: 16),
                       ),
                     ),
-                    const Icon(Icons.more_horiz, color: Colors.grey),
+                    Icon(Icons.more_horiz, color: context.colors.textMuted),
                   ],
                 ),
                 const SizedBox(height: 4),
@@ -433,14 +433,14 @@ class _CheckoutViewState extends State<CheckoutView> {
                   children: [
                     Text(category.isNotEmpty ? category : 'General',
                         style:
-                            TextStyle(color: Colors.grey[600], fontSize: 12)),
+                            TextStyle(color: context.colors.textSecondary, fontSize: 12)),
                     const SizedBox(width: 4),
-                    const Icon(Icons.circle, size: 4, color: Colors.grey),
+                    Icon(Icons.circle, size: 4, color: context.colors.textMuted),
                     const SizedBox(width: 4),
                     Text(stockLabel,
                         style: TextStyle(
                             fontSize: 12,
-                            color: stockShort ? Colors.red[700] : null)),
+                            color: stockShort ? context.colors.error : null)),
                   ],
                 ),
                 const SizedBox(height: 12),
@@ -448,7 +448,7 @@ class _CheckoutViewState extends State<CheckoutView> {
                   children: [
                     Container(
                       decoration: BoxDecoration(
-                        color: Colors.grey[200],
+                        color: context.colors.inset,
                         borderRadius: BorderRadius.circular(8),
                       ),
                       child: Row(
@@ -477,10 +477,10 @@ class _CheckoutViewState extends State<CheckoutView> {
                           fontWeight: FontWeight.bold, fontSize: 18),
                     ),
                     const SizedBox(width: 4),
-                    const Text(
+                    Text(
                       'USD',
                       style: TextStyle(
-                          color: WunzaColors.primary,
+                          color: context.colors.accent,
                           fontWeight: FontWeight.bold,
                           fontSize: 10),
                     ),
@@ -488,7 +488,7 @@ class _CheckoutViewState extends State<CheckoutView> {
                     GestureDetector(
                       onTap: onDelete,
                       child:
-                          const Icon(Icons.delete_outline, color: Colors.red),
+                          Icon(Icons.delete_outline, color: context.colors.error),
                     ),
                   ],
                 ),
@@ -521,7 +521,7 @@ class _CheckoutViewState extends State<CheckoutView> {
             style: TextStyle(
               fontWeight: isTotal ? FontWeight.bold : FontWeight.w500,
               fontSize: isTotal ? 18 : 14,
-              color: color ?? (isTotal ? Colors.black : Colors.grey[600]),
+              color: color ?? (isTotal ? context.colors.text : context.colors.textSecondary),
             ),
           ),
           Text(
@@ -529,7 +529,7 @@ class _CheckoutViewState extends State<CheckoutView> {
             style: TextStyle(
               fontWeight: isTotal ? FontWeight.bold : FontWeight.bold,
               fontSize: isTotal ? 18 : 14,
-              color: color ?? (isTotal ? Colors.black : Colors.black),
+              color: color ?? context.colors.text,
             ),
           ),
         ],
@@ -554,7 +554,7 @@ class _CheckoutViewState extends State<CheckoutView> {
               Navigator.pop(context);
               onConfirm();
             },
-            child: const Text('Remove', style: TextStyle(color: Colors.red)),
+            child: Text('Remove', style: TextStyle(color: context.colors.error)),
           ),
         ],
       ),

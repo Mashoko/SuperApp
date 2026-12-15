@@ -38,8 +38,8 @@ class RecentSearchRow extends StatelessWidget {
             itemBuilder: (context, index) {
               return ActionChip(
                 label: Text(recentSearches[index]),
-                backgroundColor: WunzaColors.surface,
-                side: const BorderSide(color: WunzaColors.divider),
+                backgroundColor: context.colors.card,
+                side: BorderSide(color: context.colors.border),
                 onPressed: () => onSearchTap(recentSearches[index]),
               );
             },

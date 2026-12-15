@@ -50,7 +50,7 @@ class _ProductDetailViewState extends State<ProductDetailView> {
             Container(
               height: 400, // Increased height
               width: double.infinity,
-              color: Colors.white,
+              color: context.colors.inset,
               child: Hero(
                 tag: 'product_${product.productId}',
                 child: CachedNetworkImage(
@@ -64,9 +64,9 @@ class _ProductDetailViewState extends State<ProductDetailView> {
             
             Container(
               transform: Matrix4.translationValues(0, -20, 0),
-              decoration: const BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+              decoration: BoxDecoration(
+                color: context.colors.card,
+                borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
               ),
               padding: const EdgeInsets.all(24.0), // Increased padding
               child: Column(
@@ -88,7 +88,7 @@ class _ProductDetailViewState extends State<ProductDetailView> {
                       Text(
                         '\$${product.price.toStringAsFixed(2)}',
                         style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                              color: Colors.black,
+                              color: context.colors.text,
                               fontWeight: FontWeight.bold,
                               fontSize: 24, // Larger price
                             ),
@@ -97,7 +97,7 @@ class _ProductDetailViewState extends State<ProductDetailView> {
                       Text(
                         'USD',
                         style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                              color: WunzaColors.primary,
+                              color: context.colors.accent,
                               fontWeight: FontWeight.bold,
                             ),
                       ),
@@ -149,7 +149,7 @@ class _ProductDetailViewState extends State<ProductDetailView> {
                               ? product.description
                               : 'Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua.',
                           style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                                color: WunzaColors.textSecondary,
+                                color: context.colors.textSecondary,
                                 height: 1.5,
                               ),
                         ),
@@ -195,7 +195,7 @@ class _ProductDetailViewState extends State<ProductDetailView> {
           Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-              color: WunzaColors.surface,
+              color: context.colors.card,
               boxShadow: [
                 BoxShadow(
                   color: Colors.black.withValues(alpha: 0.1),
@@ -217,7 +217,7 @@ class _ProductDetailViewState extends State<ProductDetailView> {
                         );
                       },
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: WunzaColors.primary, // Orange
+                        backgroundColor: context.colors.accentFill, // Orange
                         foregroundColor: Colors.white,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(24),

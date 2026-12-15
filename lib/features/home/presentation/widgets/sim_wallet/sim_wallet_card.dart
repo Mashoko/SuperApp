@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:mvvm_sip_demo/core/app_colors.dart';
 
 import 'sim_wallet_data.dart';
 
@@ -131,13 +132,15 @@ class _SimShell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final dark = context.isDark;
     return CustomPaint(
-      painter: _ShadowPainter(),
+      painter: _ShadowPainter(dark: dark),
       child: ClipPath(
         clipper: const _SimClipper(),
         child: CustomPaint(
-          painter: _SimBackgroundPainter(muted: muted),
-          foregroundPainter: _SimBorderPainter(),
+          painter: _SimBackgroundPainter(
+              muted: muted, flat: dark ? context.colors.walletCard : null),
+          foregroundPainter: _SimBorderPainter(dark: dark),
           child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: _cardMinHeight),
             child: Padding(padding: const EdgeInsets.all(22), child: child),
@@ -149,26 +152,44 @@ class _SimShell extends StatelessWidget {
 }
 
 class _ShadowPainter extends CustomPainter {
+  _ShadowPainter({required this.dark});
+  final bool dark;
+
   @override
   void paint(Canvas canvas, Size size) {
-    // drop-shadow(0 16px 22px rgba(46,12,88,.38))
+    // Light: drop-shadow(0 16px 22px rgba(46,12,88,.38)). Dark: a plain
+    // black shadow, no purple glow.
     final paint = Paint()
-      ..color = const Color(0x612E0C58)
+      ..color = dark ? const Color(0x99000000) : const Color(0x612E0C58)
       ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 11);
-    canvas.drawPath(simCardPath(size).shift(const Offset(0, 16)), paint);
+    canvas.drawPath(simCardPath(size).shift(Offset(0, dark ? 10 : 16)), paint);
   }
 
   @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+  bool shouldRepaint(covariant _ShadowPainter old) => old.dark != dark;
 }
 
 class _SimBackgroundPainter extends CustomPainter {
-  _SimBackgroundPainter({required this.muted});
+  _SimBackgroundPainter({required this.muted, this.flat});
   final bool muted;
+
+  /// Dark mode: one flat purple and a single soft highlight, no gradient.
+  final Color? flat;
 
   @override
   void paint(Canvas canvas, Size size) {
     final rect = Offset.zero & size;
+    if (flat != null) {
+      canvas.drawRect(rect, Paint()..color = muted ? const Color(0xFF34284A) : flat!);
+      final highlight = Path()
+        ..moveTo(size.width * 0.42, 0)
+        ..cubicTo(size.width * 0.62, size.height * 0.28, size.width * 0.86,
+            size.height * 0.34, size.width, size.height * 0.3)
+        ..lineTo(size.width, 0)
+        ..close();
+      canvas.drawPath(highlight, Paint()..color = Colors.white.withValues(alpha: 0.06));
+      return;
+    }
     canvas.drawRect(
       rect,
       Paint()
@@ -209,10 +230,13 @@ class _SimBackgroundPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _SimBackgroundPainter old) => old.muted != muted;
+  bool shouldRepaint(covariant _SimBackgroundPainter old) => old.muted != muted || old.flat != flat;
 }
 
 class _SimBorderPainter extends CustomPainter {
+  _SimBorderPainter({required this.dark});
+  final bool dark;
+
   @override
   void paint(Canvas canvas, Size size) {
     final inset = simCardPath(Size(size.width - 1, size.height - 1)).shift(const Offset(0.5, 0.5));
@@ -221,12 +245,12 @@ class _SimBorderPainter extends CustomPainter {
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1
-        ..color = Colors.white.withValues(alpha: 0.28),
+        ..color = Colors.white.withValues(alpha: dark ? 0.14 : 0.28),
     );
   }
 
   @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+  bool shouldRepaint(covariant _SimBorderPainter old) => old.dark != dark;
 }
 
 // ── Ready ────────────────────────────────────────────────────────────────────

@@ -21,8 +21,9 @@ class WishlistTile extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 16),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: WunzaColors.surface,
+        color: context.colors.card,
         borderRadius: BorderRadius.circular(12),
+        border: context.isDark ? Border.all(color: context.colors.border) : null,
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(alpha: 0.05),
@@ -64,9 +65,9 @@ class WishlistTile extends StatelessWidget {
                     ),
                     GestureDetector(
                       onTap: onDelete,
-                      child: const Icon(
+                      child: Icon(
                         Icons.delete_outline,
-                        color: WunzaColors.textSecondary,
+                        color: context.colors.textSecondary,
                         size: 20,
                       ),
                     ),
@@ -76,7 +77,7 @@ class WishlistTile extends StatelessWidget {
                 Text(
                   '\$${product.price.toStringAsFixed(2)}',
                   style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        color: WunzaColors.primary,
+                        color: context.colors.accent,
                         fontWeight: FontWeight.bold,
                       ),
                 ),
@@ -87,7 +88,7 @@ class WishlistTile extends StatelessWidget {
                     onPressed: onAddToCart,
                     style: OutlinedButton.styleFrom(
                       padding: const EdgeInsets.symmetric(vertical: 8),
-                      side: const BorderSide(color: WunzaColors.primary),
+                      side: BorderSide(color: context.colors.accent),
                     ),
                     child: const Text('Add to Cart'),
                   ),

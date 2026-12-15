@@ -24,7 +24,7 @@ class _GlidePromotionsCarouselState extends State<GlidePromotionsCarousel> {
   static const _fallback = <_Promo>[
     _Promo(
       title: 'Voice bundles',
-      subtitle: 'Extra minutes — valid 30 days',
+      subtitle: 'Extra minutes, valid for 30 days',
       colors: [Color(0xFF6A1B9A), Color(0xFF4A148C)],
     ),
     _Promo(
@@ -105,7 +105,9 @@ class _GlidePromotionsCarouselState extends State<GlidePromotionsCarousel> {
               decoration: BoxDecoration(
                 color: active
                     ? WunzaColors.glideAccent
-                    : WunzaColors.glidePrimary.withValues(alpha: 0.2),
+                    : context.isDark
+                        ? context.colors.border
+                        : WunzaColors.glidePrimary.withValues(alpha: 0.2),
                 borderRadius: BorderRadius.circular(4),
               ),
             );
@@ -197,21 +199,29 @@ class _GradientBannerCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final dark = context.isDark;
     return Container(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(20),
-        gradient: LinearGradient(
-          colors: promo.colors,
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: promo.colors.last.withValues(alpha: 0.35),
-            blurRadius: 12,
-            offset: const Offset(0, 6),
-          ),
-        ],
+        // Dark: one flat colour and a hairline, no gradient or coloured glow.
+        color: dark ? Color.lerp(promo.colors.last, Colors.black, 0.25) : null,
+        border: dark ? Border.all(color: Colors.white.withValues(alpha: 0.08)) : null,
+        gradient: dark
+            ? null
+            : LinearGradient(
+                colors: promo.colors,
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+              ),
+        boxShadow: dark
+            ? null
+            : [
+                BoxShadow(
+                  color: promo.colors.last.withValues(alpha: 0.35),
+                  blurRadius: 12,
+                  offset: const Offset(0, 6),
+                ),
+              ],
       ),
       child: Padding(
         padding: const EdgeInsets.all(20),

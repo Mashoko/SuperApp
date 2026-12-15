@@ -64,13 +64,13 @@ class WishlistView extends StatelessWidget {
             Container(
               padding: const EdgeInsets.all(24),
               decoration: BoxDecoration(
-                color: WunzaColors.primary.withValues(alpha: 0.1),
+                color: context.colors.accent.withValues(alpha: 0.1),
                 shape: BoxShape.circle,
               ),
-              child: const Icon(
+              child: Icon(
                 Icons.favorite_border,
                 size: 64,
-                color: WunzaColors.primary,
+                color: context.colors.accent,
               ),
             ),
             const SizedBox(height: 24),
@@ -83,7 +83,7 @@ class WishlistView extends StatelessWidget {
               'Tap the heart icon to save items for later.',
               textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                    color: WunzaColors.textSecondary,
+                    color: context.colors.textSecondary,
                   ),
             ),
             const SizedBox(height: 32),

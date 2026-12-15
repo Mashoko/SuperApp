@@ -23,7 +23,7 @@ class PromoBannerCarousel extends StatelessWidget {
         width: double.infinity,
         height: 180, // Increased height
         decoration: BoxDecoration(
-          color: WunzaColors.primary,
+          color: context.colors.accent,
           borderRadius: BorderRadius.circular(20), // More rounded
         ),
         child: Stack(

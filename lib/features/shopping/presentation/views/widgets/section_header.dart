@@ -33,7 +33,7 @@ class SectionHeader extends StatelessWidget {
               child: Text(
                 actionText!,
                 style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: WunzaColors.primary,
+                      color: context.colors.accent,
                       fontWeight: FontWeight.w600,
                     ),
               ),

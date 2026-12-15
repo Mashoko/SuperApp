@@ -49,7 +49,7 @@ class _ShoppingViewState extends State<ShoppingView> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: WunzaColors.premiumGrey,
+      backgroundColor: context.colors.page,
       body: SafeArea(
         bottom: false,
         child: Stack(
@@ -124,7 +124,7 @@ class _ShoppingViewState extends State<ShoppingView> {
                                     .titleLarge
                                     ?.copyWith(
                                       fontWeight: FontWeight.bold,
-                                      color: WunzaColors.premiumText,
+                                      color: context.colors.text,
                                     ),
                               ),
                               IconButton(
@@ -132,7 +132,7 @@ class _ShoppingViewState extends State<ShoppingView> {
                                   _isGridView
                                       ? Icons.view_list
                                       : Icons.grid_view,
-                                  color: WunzaColors.premiumText,
+                                  color: context.colors.text,
                                 ),
                                 onPressed: () {
                                   setState(() {
@@ -164,14 +164,14 @@ class _ShoppingViewState extends State<ShoppingView> {
                                 child: Column(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    const Icon(Icons.wifi_off,
-                                        size: 64, color: Colors.grey),
+                                    Icon(Icons.wifi_off,
+                                        size: 64, color: context.colors.textMuted),
                                     const SizedBox(height: 16),
                                     Text(
                                       viewModel.errorMessage!,
                                       textAlign: TextAlign.center,
-                                      style: const TextStyle(
-                                          color: Colors.grey),
+                                      style: TextStyle(
+                                          color: context.colors.textMuted),
                                     ),
                                     const SizedBox(height: 16),
                                     ElevatedButton.icon(
@@ -194,7 +194,7 @@ class _ShoppingViewState extends State<ShoppingView> {
                                   children: [
                                     Icon(Icons.search_off,
                                         size: 64,
-                                        color: Colors.grey[400]),
+                                        color: context.colors.textMuted),
                                     const SizedBox(height: 16),
                                     Text(
                                       viewModel.searchQuery.isNotEmpty
@@ -202,7 +202,7 @@ class _ShoppingViewState extends State<ShoppingView> {
                                           : 'No products found',
                                       textAlign: TextAlign.center,
                                       style: TextStyle(
-                                          color: Colors.grey[600],
+                                          color: context.colors.textSecondary,
                                           fontSize: 16),
                                     ),
                                   ],
@@ -210,9 +210,12 @@ class _ShoppingViewState extends State<ShoppingView> {
                               );
                             }
 
-                            // Bottom padding for checkout bar
-                            final bottomPadding = const EdgeInsets.only(
-                                bottom: 20, left: 16, right: 16);
+                            // Room at the end so the last product scrolls clear of the
+                            // floating nav bar and the chat button above it (same as the home tab).
+                            final bottomPadding = EdgeInsets.only(
+                                bottom: 200 + MediaQuery.of(context).padding.bottom,
+                                left: 16,
+                                right: 16);
 
                             if (_isGridView) {
                               return GridView.builder(

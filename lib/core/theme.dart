@@ -1,5 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
+
+import 'app_colors.dart';
+
+export 'app_colors.dart';
 
 class WunzaColors {
   // --- Glide brand (Super App) ---
@@ -63,93 +68,279 @@ class WunzaColors {
 
 class WunzaTheme {
   static ThemeData get darkTheme {
+    const c = AppColors.dark;
+    const scheme = ColorScheme(
+      brightness: Brightness.dark,
+      primary: Color(0xFFC08CFA),
+      onPrimary: Color(0xFF1A0033),
+      primaryContainer: Color(0xFF7200C8),
+      onPrimaryContainer: Colors.white,
+      secondary: Color(0xFFFF8500),
+      onSecondary: Color(0xFF1A0B00),
+      secondaryContainer: Color(0xFF3A2410),
+      onSecondaryContainer: Color(0xFFFFD6A8),
+      tertiary: Color(0xFFA855F7),
+      onTertiary: Colors.white,
+      error: Color(0xFFEF4444),
+      onError: Colors.white,
+      errorContainer: Color(0xFF3B1214),
+      onErrorContainer: Color(0xFFFCA5A5),
+      surface: Color(0xFF171326),
+      onSurface: Colors.white,
+      onSurfaceVariant: Color(0xFFB7AEC7),
+      surfaceContainerLowest: Color(0xFF090812),
+      surfaceContainerLow: Color(0xFF100D1C),
+      surfaceContainer: Color(0xFF171326),
+      surfaceContainerHigh: Color(0xFF201833),
+      surfaceContainerHighest: Color(0xFF281F3D),
+      outline: Color(0xFF4A3A63),
+      outlineVariant: Color(0xFF302342),
+      shadow: Colors.black,
+      scrim: Colors.black,
+      inverseSurface: Color(0xFFEDE7F6),
+      onInverseSurface: Color(0xFF1D1233),
+      inversePrimary: Color(0xFF4B1587),
+      surfaceTint: Colors.transparent,
+    );
+    final rounded12 = RoundedRectangleBorder(borderRadius: BorderRadius.circular(12));
+    OutlineInputBorder inputBorder(Color color, [double width = 1]) => OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: BorderSide(color: color, width: width),
+        );
     return ThemeData(
       useMaterial3: true,
       brightness: Brightness.dark,
-      colorScheme: ColorScheme.fromSeed(
-        seedColor: WunzaColors.glidePrimary,
-        primary: const Color(0xFFCE93D8),   // light purple on dark
-        secondary: WunzaColors.glideAccent,
-        surface: const Color(0xFF1E1E2E),
-        error: WunzaColors.error,
-        brightness: Brightness.dark,
-      ),
-      scaffoldBackgroundColor: const Color(0xFF12121C),
-      appBarTheme: const AppBarTheme(
-        backgroundColor: Colors.transparent,
-        foregroundColor: Colors.white,
+      colorScheme: scheme,
+      extensions: const [c],
+      scaffoldBackgroundColor: c.page,
+      canvasColor: c.page,
+      cardColor: c.card,
+      dividerColor: c.border,
+      dividerTheme: DividerThemeData(color: c.border, thickness: 1, space: 1),
+      splashFactory: InkSparkle.splashFactory,
+      appBarTheme: AppBarTheme(
+        backgroundColor: c.page,
+        surfaceTintColor: Colors.transparent,
+        foregroundColor: c.text,
         elevation: 0,
+        scrolledUnderElevation: 0,
         centerTitle: true,
+        systemOverlayStyle: SystemUiOverlayStyle.light.copyWith(
+          statusBarColor: Colors.transparent,
+          systemNavigationBarColor: c.page,
+          systemNavigationBarIconBrightness: Brightness.light,
+        ),
+        titleTextStyle: GoogleFonts.inter(fontSize: 18, fontWeight: FontWeight.w600, color: c.text),
       ),
-      cardColor: const Color(0xFF1E1E2E),
-      dividerColor: Colors.white12,
+      cardTheme: CardThemeData(
+        color: c.card,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        margin: EdgeInsets.zero,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(color: c.border),
+        ),
+      ),
+      listTileTheme: ListTileThemeData(
+        iconColor: c.textSecondary,
+        textColor: c.text,
+        tileColor: Colors.transparent,
+      ),
+      iconTheme: IconThemeData(color: c.textSecondary),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
-          backgroundColor: const Color(0xFFCE93D8),
-          foregroundColor: Colors.black,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
+          backgroundColor: c.brandFill,
+          foregroundColor: c.onBrandFill,
+          disabledBackgroundColor: c.surface,
+          disabledForegroundColor: c.textMuted,
+          shape: rounded12,
           padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 24),
           elevation: 0,
         ),
       ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          backgroundColor: c.brandFill,
+          foregroundColor: c.onBrandFill,
+          shape: rounded12,
+        ),
+      ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
-          foregroundColor: const Color(0xFFCE93D8),
-          side: const BorderSide(color: Color(0xFFCE93D8)),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
+          foregroundColor: c.brand,
+          backgroundColor: c.surface,
+          side: BorderSide(color: c.border),
+          shape: rounded12,
           padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 24),
         ),
       ),
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(foregroundColor: c.brand),
+      ),
+      floatingActionButtonTheme: FloatingActionButtonThemeData(
+        backgroundColor: c.brandFill,
+        foregroundColor: c.onBrandFill,
+        elevation: 4,
+        shape: const CircleBorder(),
+      ),
       textTheme: GoogleFonts.interTextTheme(ThemeData.dark().textTheme).copyWith(
-        displayLarge: GoogleFonts.inter(fontSize: 32, fontWeight: FontWeight.bold, color: Colors.white),
-        displayMedium: GoogleFonts.inter(fontSize: 28, fontWeight: FontWeight.bold, color: Colors.white),
-        headlineLarge: GoogleFonts.inter(fontSize: 22, fontWeight: FontWeight.bold, color: Colors.white),
-        headlineMedium: GoogleFonts.inter(fontSize: 20, fontWeight: FontWeight.bold, color: Colors.white),
-        headlineSmall: GoogleFonts.inter(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.white),
-        titleLarge: GoogleFonts.inter(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.white),
-        titleMedium: GoogleFonts.inter(fontSize: 16, fontWeight: FontWeight.w500, color: Colors.white),
-        bodyLarge: GoogleFonts.inter(fontSize: 16, color: Colors.white),
-        bodyMedium: GoogleFonts.inter(fontSize: 14, color: Colors.white70),
-        bodySmall: GoogleFonts.inter(fontSize: 12, color: Colors.white54),
-        labelMedium: GoogleFonts.inter(fontSize: 13, fontWeight: FontWeight.w500, color: Colors.white54),
+        displayLarge: GoogleFonts.inter(fontSize: 32, fontWeight: FontWeight.bold, color: c.text),
+        displayMedium: GoogleFonts.inter(fontSize: 28, fontWeight: FontWeight.bold, color: c.text),
+        displaySmall: GoogleFonts.inter(fontSize: 24, fontWeight: FontWeight.bold, color: c.text),
+        headlineLarge: GoogleFonts.inter(fontSize: 22, fontWeight: FontWeight.bold, color: c.text),
+        headlineMedium: GoogleFonts.inter(fontSize: 20, fontWeight: FontWeight.bold, color: c.text),
+        headlineSmall: GoogleFonts.inter(fontSize: 18, fontWeight: FontWeight.bold, color: c.text),
+        titleLarge: GoogleFonts.inter(fontSize: 18, fontWeight: FontWeight.bold, color: c.text),
+        titleMedium: GoogleFonts.inter(fontSize: 16, fontWeight: FontWeight.w500, color: c.text),
+        titleSmall: GoogleFonts.inter(fontSize: 14, fontWeight: FontWeight.w500, color: c.text),
+        bodyLarge: GoogleFonts.inter(fontSize: 16, color: c.text),
+        bodyMedium: GoogleFonts.inter(fontSize: 14, color: c.textSecondary),
+        bodySmall: GoogleFonts.inter(fontSize: 12, color: c.textSecondary),
+        labelLarge: GoogleFonts.inter(fontSize: 14, fontWeight: FontWeight.w600, color: c.text),
+        labelMedium: GoogleFonts.inter(fontSize: 13, fontWeight: FontWeight.w500, color: c.textSecondary),
+        labelSmall: GoogleFonts.inter(fontSize: 11, fontWeight: FontWeight.w500, color: c.textMuted),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: const Color(0xFF2A2A3E),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: Colors.white12),
-        ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: Colors.white12),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: Color(0xFFCE93D8), width: 2),
-        ),
-        hintStyle: const TextStyle(color: Colors.white38),
+        fillColor: c.surface,
+        border: inputBorder(c.border),
+        enabledBorder: inputBorder(c.border),
+        focusedBorder: inputBorder(const Color(0xFFA855F7), 2),
+        errorBorder: inputBorder(c.error),
+        focusedErrorBorder: inputBorder(c.error, 2),
+        disabledBorder: inputBorder(c.border.withValues(alpha: 0.5)),
+        labelStyle: TextStyle(color: c.textSecondary),
+        floatingLabelStyle: const TextStyle(color: Color(0xFFC08CFA)),
+        hintStyle: TextStyle(color: c.textMuted),
+        helperStyle: TextStyle(color: c.textMuted),
+        errorStyle: TextStyle(color: c.error),
+        prefixIconColor: c.textSecondary,
+        suffixIconColor: c.textSecondary,
         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       ),
-      bottomAppBarTheme: const BottomAppBarThemeData(
-        color: Color(0xFF1E1E2E),
-        elevation: 12,
+      textSelectionTheme: TextSelectionThemeData(
+        cursorColor: const Color(0xFFC08CFA),
+        selectionColor: const Color(0xFF7200C8).withValues(alpha: 0.5),
+        selectionHandleColor: const Color(0xFFC08CFA),
+      ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: c.surface,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+          side: BorderSide(color: c.border),
+        ),
+        titleTextStyle: GoogleFonts.inter(fontSize: 18, fontWeight: FontWeight.w600, color: c.text),
+        contentTextStyle: GoogleFonts.inter(fontSize: 15, color: c.textSecondary),
+      ),
+      bottomSheetTheme: BottomSheetThemeData(
+        backgroundColor: c.surface,
+        modalBackgroundColor: c.surface,
+        surfaceTintColor: Colors.transparent,
+        showDragHandle: false,
+        dragHandleColor: c.border,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+      ),
+      snackBarTheme: SnackBarThemeData(
+        backgroundColor: c.card,
+        contentTextStyle: GoogleFonts.inter(fontSize: 14, color: c.text),
+        actionTextColor: c.cta,
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: BorderSide(color: c.border),
+        ),
+      ),
+      popupMenuTheme: PopupMenuThemeData(
+        color: c.card,
+        surfaceTintColor: Colors.transparent,
+        textStyle: GoogleFonts.inter(fontSize: 14, color: c.text),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: BorderSide(color: c.border),
+        ),
+      ),
+      menuTheme: MenuThemeData(
+        style: MenuStyle(
+          backgroundColor: WidgetStatePropertyAll(c.card),
+          surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
+        ),
+      ),
+      dropdownMenuTheme: DropdownMenuThemeData(
+        menuStyle: MenuStyle(backgroundColor: WidgetStatePropertyAll(c.card)),
+      ),
+      datePickerTheme: DatePickerThemeData(
+        backgroundColor: c.surface,
+        surfaceTintColor: Colors.transparent,
+        headerBackgroundColor: c.card,
+        headerForegroundColor: c.text,
+      ),
+      timePickerTheme: TimePickerThemeData(backgroundColor: c.surface),
+      chipTheme: ChipThemeData(
+        backgroundColor: c.surface,
+        selectedColor: c.brandSoft,
+        side: BorderSide(color: c.border),
+        labelStyle: GoogleFonts.inter(fontSize: 13, color: c.text),
+        secondaryLabelStyle: GoogleFonts.inter(fontSize: 13, color: c.text),
+        checkmarkColor: c.brand,
+      ),
+      tabBarTheme: TabBarThemeData(
+        labelColor: c.text,
+        unselectedLabelColor: c.textMuted,
+        indicatorColor: const Color(0xFFA855F7),
+        dividerColor: c.border,
+      ),
+      navigationBarTheme: NavigationBarThemeData(
+        backgroundColor: c.navBar,
+        surfaceTintColor: Colors.transparent,
+        indicatorColor: c.brandSoft,
+        iconTheme: WidgetStateProperty.resolveWith((s) =>
+            IconThemeData(color: s.contains(WidgetState.selected) ? c.navActive : c.textMuted)),
+        labelTextStyle: WidgetStateProperty.resolveWith((s) => GoogleFonts.inter(
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            color: s.contains(WidgetState.selected) ? c.text : c.textMuted)),
+      ),
+      bottomNavigationBarTheme: BottomNavigationBarThemeData(
+        backgroundColor: c.navBar,
+        selectedItemColor: c.navActive,
+        unselectedItemColor: c.textMuted,
+      ),
+      bottomAppBarTheme: BottomAppBarThemeData(color: c.navBar, elevation: 0),
+      progressIndicatorTheme: const ProgressIndicatorThemeData(
+        color: Color(0xFFA855F7),
+        linearTrackColor: Color(0xFF302342),
+        circularTrackColor: Colors.transparent,
+      ),
+      checkboxTheme: CheckboxThemeData(
+        fillColor: WidgetStateProperty.resolveWith(
+            (s) => s.contains(WidgetState.selected) ? c.brandFill : Colors.transparent),
+        checkColor: const WidgetStatePropertyAll(Colors.white),
+        side: BorderSide(color: c.textMuted, width: 1.5),
+      ),
+      radioTheme: RadioThemeData(
+        fillColor: WidgetStateProperty.resolveWith(
+            (s) => s.contains(WidgetState.selected) ? const Color(0xFFC08CFA) : c.textMuted),
       ),
       switchTheme: SwitchThemeData(
         thumbColor: WidgetStateProperty.resolveWith(
-          (s) => s.contains(WidgetState.selected)
-              ? const Color(0xFFCE93D8)
-              : Colors.white38,
+          (s) => s.contains(WidgetState.selected) ? Colors.white : c.textMuted,
         ),
         trackColor: WidgetStateProperty.resolveWith(
-          (s) => s.contains(WidgetState.selected)
-              ? const Color(0xFFCE93D8).withValues(alpha: 0.4)
-              : Colors.white12,
+          (s) => s.contains(WidgetState.selected) ? c.brandFill : c.surface,
         ),
+        trackOutlineColor: WidgetStateProperty.resolveWith(
+          (s) => s.contains(WidgetState.selected) ? c.brandFill : c.border,
+        ),
+      ),
+      expansionTileTheme: ExpansionTileThemeData(
+        iconColor: c.textSecondary,
+        collapsedIconColor: c.textMuted,
+        textColor: c.text,
+        collapsedTextColor: c.text,
       ),
     );
   }
@@ -157,7 +348,8 @@ class WunzaTheme {
   static ThemeData get lightTheme {
     return ThemeData(
       useMaterial3: true,
-      
+      extensions: const [AppColors.light],
+
       // Glide: Deep Purple primary, Vibrant Orange secondary/accent
         colorScheme: ColorScheme.fromSeed(
           seedColor: WunzaColors.glidePrimary,

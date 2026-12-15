@@ -38,17 +38,17 @@ class CategoryPills extends StatelessWidget {
                 duration: const Duration(milliseconds: 200),
                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                 decoration: BoxDecoration(
-                  color: isSelected ? WunzaColors.premiumText : Colors.transparent,
+                  color: isSelected ? context.colors.selectedFill : Colors.transparent,
                   borderRadius: BorderRadius.circular(20),
                   border: Border.all(
-                    color: isSelected ? WunzaColors.premiumText : WunzaColors.divider,
+                    color: isSelected ? context.colors.selectedFill : context.colors.border,
                   ),
                 ),
                 child: Center(
                   child: Text(
                     category,
                     style: TextStyle(
-                      color: isSelected ? Colors.white : WunzaColors.textSecondary,
+                      color: isSelected ? context.colors.onSelectedFill : context.colors.textSecondary,
                       fontWeight: isSelected ? FontWeight.w600 : FontWeight.normal,
                       fontSize: 14,
                     ),

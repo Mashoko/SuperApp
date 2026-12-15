@@ -97,11 +97,10 @@ class _GlassBottomNavState extends State<GlassBottomNav> {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final glassColor =
-        isDark ? WunzaColors.navGlassDark : WunzaColors.navGlassLight;
-    final borderColor = isDark
-        ? Colors.white.withValues(alpha: 0.1)
-        : Colors.white.withValues(alpha: 0.65);
+    // Dark: a solid bar (no see-through glass) with a purple-tinted hairline.
+    final glassColor = isDark ? context.colors.navBar : WunzaColors.navGlassLight;
+    final borderColor =
+        isDark ? context.colors.navBorder : Colors.white.withValues(alpha: 0.65);
 
     return AnimatedSlide(
       duration: _motionDuration(context, const Duration(milliseconds: 320)),
@@ -191,18 +190,22 @@ class _GlassBottomNavState extends State<GlassBottomNav> {
                       height: 64,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        gradient: const LinearGradient(
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                          colors: [
-                            WunzaColors.padGradientStart,
-                            WunzaColors.padGradientEnd,
-                          ],
-                        ),
+                        color: isDark ? context.colors.cta : null,
+                        gradient: isDark
+                            ? null
+                            : const LinearGradient(
+                                begin: Alignment.topLeft,
+                                end: Alignment.bottomRight,
+                                colors: [
+                                  WunzaColors.padGradientStart,
+                                  WunzaColors.padGradientEnd,
+                                ],
+                              ),
                         boxShadow: [
                           BoxShadow(
-                            color:
-                                WunzaColors.padGradientEnd.withValues(alpha: 0.45),
+                            color: isDark
+                                ? Colors.black.withValues(alpha: 0.5)
+                                : WunzaColors.padGradientEnd.withValues(alpha: 0.45),
                             blurRadius: 24,
                             offset: const Offset(0, 8),
                           ),
@@ -391,15 +394,17 @@ class _SlidingIndicator extends StatelessWidget {
         width: _width,
         height: 3,
         decoration: BoxDecoration(
-          color: WunzaColors.navIndicator,
+          color: context.isDark ? context.colors.navActive : WunzaColors.navIndicator,
           borderRadius: BorderRadius.circular(3),
-          boxShadow: [
-            BoxShadow(
-              color: WunzaColors.navIndicator.withValues(alpha: 0.6),
-              blurRadius: 10,
-              spreadRadius: 2,
-            ),
-          ],
+          boxShadow: context.isDark
+              ? null
+              : [
+                  BoxShadow(
+                    color: WunzaColors.navIndicator.withValues(alpha: 0.6),
+                    blurRadius: 10,
+                    spreadRadius: 2,
+                  ),
+                ],
         ),
       ),
     );
@@ -420,7 +425,9 @@ class _GlassTabButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final onSurface = Theme.of(context).colorScheme.onSurface;
-    final color = isActive ? onSurface : onSurface.withValues(alpha: 0.56);
+    final color = context.isDark
+        ? (isActive ? context.colors.navActive : context.colors.textMuted)
+        : (isActive ? onSurface : onSurface.withValues(alpha: 0.56));
 
     return Material(
       color: Colors.transparent,

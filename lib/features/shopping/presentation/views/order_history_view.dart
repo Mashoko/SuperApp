@@ -43,11 +43,11 @@ class _OrderHistoryViewState extends State<OrderHistoryView> {
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  const Icon(Icons.error_outline, size: 64, color: Colors.grey),
+                  Icon(Icons.error_outline, size: 64, color: context.colors.textMuted),
                   const SizedBox(height: 16),
                   Text(vm.errorMessage!,
                       textAlign: TextAlign.center,
-                      style: const TextStyle(color: Colors.grey)),
+                      style: TextStyle(color: context.colors.textMuted)),
                   const SizedBox(height: 16),
                   ElevatedButton.icon(
                     onPressed: () async {
@@ -72,16 +72,16 @@ class _OrderHistoryViewState extends State<OrderHistoryView> {
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   Icon(Icons.shopping_bag_outlined,
-                      size: 80, color: Colors.grey[400]),
+                      size: 80, color: context.colors.textMuted),
                   const SizedBox(height: 16),
                   Text('No orders yet',
                       style: TextStyle(
                           fontSize: 18,
-                          color: Colors.grey[600],
+                          color: context.colors.textSecondary,
                           fontWeight: FontWeight.w600)),
                   const SizedBox(height: 8),
                   Text('Your order history will appear here.',
-                      style: TextStyle(color: Colors.grey[400])),
+                      style: TextStyle(color: context.colors.textMuted)),
                 ],
               ),
             );
@@ -124,7 +124,7 @@ class _OrderCard extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 16),
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: WunzaColors.surface,
+        color: context.colors.card,
         borderRadius: BorderRadius.circular(12),
         boxShadow: [
           BoxShadow(
@@ -174,7 +174,7 @@ class _OrderCard extends StatelessWidget {
           Text(
             order.isPaid ? 'Paid' : 'Not paid',
             style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: order.isPaid ? WunzaColors.success : WunzaColors.textSecondary,
+                  color: order.isPaid ? WunzaColors.success : context.colors.textSecondary,
                   fontWeight: FontWeight.w600,
                 ),
           ),
@@ -184,7 +184,7 @@ class _OrderCard extends StatelessWidget {
             style: Theme.of(context)
                 .textTheme
                 .bodySmall
-                ?.copyWith(color: WunzaColors.textSecondary),
+                ?.copyWith(color: context.colors.textSecondary),
           ),
         ],
       ),

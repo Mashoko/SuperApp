@@ -102,6 +102,8 @@ class _ServiceCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.colors;
+    final accent = item.color.on(context);
     return ScaleTapWrapper(
       onTap: () => _onTap(context),
       child: GlideCard(
@@ -109,35 +111,34 @@ class _ServiceCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Stack(
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Container(
                   width: 48,
                   height: 48,
                   decoration: BoxDecoration(
-                    color: item.color.withValues(alpha: 0.12),
+                    color: accent.withValues(alpha: context.isDark ? 0.14 : 0.12),
                     borderRadius: BorderRadius.circular(14),
                   ),
-                  child: Icon(item.icon, color: item.color, size: 26),
+                  child: Icon(item.icon, color: accent, size: 26),
                 ),
+                const Spacer(),
                 if (item.underMaintenance)
-                  Positioned(
-                    right: 0,
-                    top: 0,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 4, vertical: 2),
-                      decoration: BoxDecoration(
-                        color: Colors.orange,
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: const Text(
-                        'Soon',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 8,
-                          fontWeight: FontWeight.w700,
-                        ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: c.warningSurface,
+                      border: Border.all(color: c.warningBorder),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Text(
+                      'Soon',
+                      style: TextStyle(
+                        color: c.warning,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0.2,
                       ),
                     ),
                   ),

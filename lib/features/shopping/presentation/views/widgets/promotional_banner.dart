@@ -20,7 +20,7 @@ class PromotionalBanner extends StatelessWidget {
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(16),
-        color: WunzaColors.premiumSurface,
+        color: context.colors.card,
         boxShadow: [
           BoxShadow(
             color: Colors.black.withOpacity(0.05),
@@ -62,7 +62,7 @@ class PromotionalBanner extends StatelessWidget {
                    Text(
                      banner!.title,
                      style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                       color: WunzaColors.premiumText,
+                       color: context.colors.text,
                        fontWeight: FontWeight.bold,
                      ),
                    ),
@@ -70,7 +70,7 @@ class PromotionalBanner extends StatelessWidget {
                    Text(
                      banner!.description,
                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                       color: WunzaColors.textSecondary,
+                       color: context.colors.textSecondary,
                      ),
                    ),
                  ],

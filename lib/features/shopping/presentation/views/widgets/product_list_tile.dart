@@ -22,8 +22,9 @@ class ProductListTile extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 12, left: 16, right: 16),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: WunzaColors.premiumSurface,
+        color: context.colors.card,
         borderRadius: BorderRadius.circular(16),
+        border: context.isDark ? Border.all(color: context.colors.border) : null,
         boxShadow: [
           BoxShadow(
              color: Colors.black.withOpacity(0.05),
@@ -39,7 +40,7 @@ class ProductListTile extends StatelessWidget {
             width: 80, 
             height: 80, 
             decoration: BoxDecoration(
-              color: WunzaColors.premiumGrey,
+              color: context.colors.inset,
               borderRadius: BorderRadius.circular(12),
             ),
             padding: const EdgeInsets.all(8),
@@ -47,10 +48,10 @@ class ProductListTile extends StatelessWidget {
               imageUrl: product.imageUrl,
               fit: BoxFit.contain,
               placeholder: (context, url) => Center(
-                 child: Icon(Icons.image, color: Colors.grey[300]),
+                 child: Icon(Icons.image, color: context.colors.textMuted),
               ),
               errorWidget: (context, url, error) => Center(
-                 child: Icon(Icons.broken_image, color: Colors.grey[300]),
+                 child: Icon(Icons.broken_image, color: context.colors.textMuted),
               ),
             ),
           ),
@@ -67,7 +68,7 @@ class ProductListTile extends StatelessWidget {
                   style: Theme.of(context).textTheme.titleMedium?.copyWith(
                         fontWeight: FontWeight.w600,
                         fontSize: 16,
-                        color: WunzaColors.premiumText,
+                        color: context.colors.text,
                       ),
                 ),
                 // Unit of measure, only when the shop set one.
@@ -76,7 +77,7 @@ class ProductListTile extends StatelessWidget {
                   Text(
                     product.unitLabel!,
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: WunzaColors.textSecondary,
+                          color: context.colors.textSecondary,
                           fontSize: 12,
                         ),
                   ),
@@ -88,7 +89,7 @@ class ProductListTile extends StatelessWidget {
                     Text(
                       '\$${product.price.toStringAsFixed(2)}',
                       style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                            color: WunzaColors.premiumText,
+                            color: context.colors.text,
                             fontWeight: FontWeight.bold,
                             fontSize: 18, 
                           ),

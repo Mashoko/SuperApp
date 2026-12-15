@@ -33,15 +33,15 @@ class CategorySidebar extends StatelessWidget {
           switch (category) {
             case 'Popular':
               iconData = Icons.trending_up;
-              iconColor = WunzaColors.primary;
+              iconColor = context.colors.accent;
               break;
             case 'Produce':
               iconData = Icons.local_grocery_store;
-              iconColor = Colors.green;
+              iconColor = context.colors.success;
               break;
             case 'Butcher':
               iconData = Icons.kebab_dining;
-              iconColor = Colors.red;
+              iconColor = context.colors.error;
               break;
             case 'Bakery':
               iconData = Icons.bakery_dining;
@@ -81,7 +81,7 @@ class CategorySidebar extends StatelessWidget {
               break;
             default:
               iconData = Icons.category;
-              iconColor = Colors.grey;
+              iconColor = context.colors.textMuted;
           }
 
           return GestureDetector(
@@ -97,7 +97,7 @@ class CategorySidebar extends StatelessWidget {
                       bottom: 0,
                       child: Container(
                         width: 4,
-                        color: WunzaColors.primary,
+                        color: context.colors.accent,
                       ),
                     ),
                   Padding(
@@ -121,7 +121,7 @@ class CategorySidebar extends StatelessWidget {
                           category,
                           textAlign: TextAlign.center,
                           style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                                color: WunzaColors.textPrimary,
+                                color: context.colors.text,
                                 fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
                                 fontSize: 12, // Larger text
                               ),

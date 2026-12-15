@@ -26,13 +26,13 @@ class QuantitySelector extends StatelessWidget {
       return Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
         decoration: BoxDecoration(
-          color: WunzaColors.premiumGrey,
+          color: context.colors.inset,
           borderRadius: BorderRadius.circular(20),
         ),
-        child: const Text(
+        child: Text(
           'Out of stock',
           style: TextStyle(
-            color: WunzaColors.textSecondary,
+            color: context.colors.textSecondary,
             fontWeight: FontWeight.bold,
             fontSize: 12,
           ),
@@ -45,13 +45,13 @@ class QuantitySelector extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
           decoration: BoxDecoration(
-            color: WunzaColors.premiumText,
+            color: context.colors.selectedFill,
             borderRadius: BorderRadius.circular(20),
           ),
-          child: const Text(
+          child: Text(
             "Add",
             style: TextStyle(
-              color: Colors.white,
+              color: context.colors.onSelectedFill,
               fontWeight: FontWeight.bold,
               fontSize: 12,
             ),
@@ -62,7 +62,7 @@ class QuantitySelector extends StatelessWidget {
 
     return Container(
       decoration: BoxDecoration(
-        color: WunzaColors.premiumGrey,
+        color: context.colors.inset,
         borderRadius: BorderRadius.circular(20),
       ),
       child: Row(
@@ -73,7 +73,7 @@ class QuantitySelector extends StatelessWidget {
             icon: const Icon(Icons.remove, size: 16),
             padding: EdgeInsets.zero,
             constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-            color: WunzaColors.premiumText,
+            color: context.colors.text,
           ),
           Text(
             '$quantity',
@@ -88,8 +88,8 @@ class QuantitySelector extends StatelessWidget {
             icon: const Icon(Icons.add, size: 16),
             padding: EdgeInsets.zero,
             constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-            color: WunzaColors.premiumText,
-            disabledColor: WunzaColors.textSecondary,
+            color: context.colors.text,
+            disabledColor: context.colors.textSecondary,
           ),
         ],
       ),

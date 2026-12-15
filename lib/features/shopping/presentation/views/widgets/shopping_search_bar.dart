@@ -40,7 +40,7 @@ class _ShoppingSearchBarState extends State<ShoppingSearchBar> {
               onPressed: widget.onBackPressed,
               padding: EdgeInsets.zero,
               constraints: const BoxConstraints(),
-              color: WunzaColors.premiumText,
+              color: context.colors.text,
             ),
           if (widget.onBackPressed != null) const SizedBox(width: 12),
 
@@ -48,7 +48,7 @@ class _ShoppingSearchBarState extends State<ShoppingSearchBar> {
             child: Container(
               height: 48,
               decoration: BoxDecoration(
-                color: WunzaColors.premiumSurface,
+                color: context.colors.card,
                 borderRadius: BorderRadius.circular(12),
                 boxShadow: [
                   BoxShadow(
@@ -68,16 +68,16 @@ class _ShoppingSearchBarState extends State<ShoppingSearchBar> {
                 decoration: InputDecoration(
                   hintText: 'Search product',
                   hintStyle:
-                      const TextStyle(color: WunzaColors.textSecondary),
-                  prefixIcon: const Icon(Icons.search,
-                      color: WunzaColors.textSecondary),
+                      TextStyle(color: context.colors.textSecondary),
+                  prefixIcon: Icon(Icons.search,
+                      color: context.colors.textSecondary),
                   suffixIcon: ValueListenableBuilder<TextEditingValue>(
                     valueListenable: _controller,
                     builder: (context, value, _) {
                       return value.text.isNotEmpty
                           ? IconButton(
-                              icon: const Icon(Icons.close,
-                                  size: 18, color: WunzaColors.textSecondary),
+                              icon: Icon(Icons.close,
+                                  size: 18, color: context.colors.textSecondary),
                               onPressed: () {
                                 _controller.clear();
                                 widget.onSearch?.call('');
@@ -102,8 +102,8 @@ class _ShoppingSearchBarState extends State<ShoppingSearchBar> {
               children: [
                 IconButton(
                   onPressed: widget.onCartPressed,
-                  icon: const Icon(Icons.shopping_cart_outlined,
-                      color: WunzaColors.premiumText),
+                  icon: Icon(Icons.shopping_cart_outlined,
+                      color: context.colors.text),
                 ),
                 if (widget.cartItemCount > 0)
                   Positioned(
@@ -111,8 +111,8 @@ class _ShoppingSearchBarState extends State<ShoppingSearchBar> {
                     top: 8,
                     child: Container(
                       padding: const EdgeInsets.all(4),
-                      decoration: const BoxDecoration(
-                        color: Colors.red,
+                      decoration: BoxDecoration(
+                        color: context.colors.error,
                         shape: BoxShape.circle,
                       ),
                       constraints: const BoxConstraints(

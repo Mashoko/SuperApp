@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:mvvm_sip_demo/core/app_colors.dart';
 import 'package:provider/provider.dart';
 
 import '../kyc_labels.dart';
@@ -48,13 +49,16 @@ class KycBanner extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.fromLTRB(12, 4, 4, 4),
           decoration: BoxDecoration(
-            color: scheme.surface,
-            border: Border.all(color: scheme.outlineVariant, width: 1),
+            color: context.isDark ? context.colors.warningSurface : scheme.surface,
+            border: Border.all(
+                color: context.isDark ? context.colors.warningBorder : scheme.outlineVariant,
+                width: 1),
             borderRadius: BorderRadius.circular(8),
           ),
           child: Row(
             children: [
-              Icon(Icons.info_outline, color: scheme.onSurfaceVariant),
+              Icon(context.isDark ? Icons.warning_amber_rounded : Icons.info_outline,
+                  color: context.isDark ? context.colors.warning : scheme.onSurfaceVariant),
               const SizedBox(width: 12),
               Expanded(
                 child: Padding(

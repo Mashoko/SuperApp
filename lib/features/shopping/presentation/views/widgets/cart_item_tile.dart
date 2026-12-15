@@ -25,8 +25,9 @@ class CartItemTile extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 16),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: WunzaColors.surface,
+        color: context.colors.card,
         borderRadius: BorderRadius.circular(12),
+        border: context.isDark ? Border.all(color: context.colors.border) : null,
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(alpha: 0.05),
@@ -68,7 +69,7 @@ class CartItemTile extends StatelessWidget {
                             ),
                       ),
                     ),
-                    const Icon(Icons.more_horiz, color: Colors.grey),
+                    Icon(Icons.more_horiz, color: context.colors.textMuted),
                   ],
                 ),
                 const SizedBox(height: 4),
@@ -77,18 +78,18 @@ class CartItemTile extends StatelessWidget {
                     Text(
                       'Staples',
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            color: Colors.grey,
+                            color: context.colors.textMuted,
                           ),
                     ),
                     const SizedBox(width: 4),
-                    const Icon(Icons.circle, size: 4, color: Colors.grey),
+                    Icon(Icons.circle, size: 4, color: context.colors.textMuted),
                     const SizedBox(width: 4),
                     Text(
                       product.stockLabelFor(quantity),
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
                             color: product.isOutOfStock || quantity > product.stock
-                                ? Colors.red[700]
-                                : Colors.black,
+                                ? context.colors.error
+                                : context.colors.text,
                           ),
                     ),
                   ],
@@ -98,7 +99,7 @@ class CartItemTile extends StatelessWidget {
                   children: [
                     Container(
                       decoration: BoxDecoration(
-                        color: Colors.grey[200],
+                        color: context.colors.inset,
                         borderRadius: BorderRadius.circular(8),
                       ),
                       child: Row(
@@ -133,7 +134,7 @@ class CartItemTile extends StatelessWidget {
                     Text(
                       'USD',
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            color: WunzaColors.primary,
+                            color: context.colors.accent,
                             fontWeight: FontWeight.bold,
                             fontSize: 10,
                           ),
@@ -141,9 +142,9 @@ class CartItemTile extends StatelessWidget {
                     const Spacer(),
                     GestureDetector(
                       onTap: onDelete,
-                      child: const Icon(
+                      child: Icon(
                         Icons.delete_outline,
-                        color: Colors.red,
+                        color: context.colors.error,
                         size: 24,
                       ),
                     ),
@@ -178,7 +179,7 @@ class _QuantityButton extends StatelessWidget {
         child: Icon(
           icon,
           size: 16,
-          color: Colors.black,
+          color: context.colors.text,
         ),
       ),
     );
