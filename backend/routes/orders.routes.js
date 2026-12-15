@@ -133,7 +133,7 @@ router.get('/', requirePermission('orders.view'), async (req, res, next) => {
 const detailView = async (order, req, headOffice) => {
   const { names } = await branchNames();
   const payment = order.payment_reference
-    ? await Payment.findOne({ reference: order.payment_reference }).select('reference status method amount currency paid_at').lean()
+    ? await Payment.findOne({ reference: order.payment_reference }).select('_id reference status method amount currency paid_at').lean()
     : null;
   return {
     ...summaryView(order, names, headOffice._id),
@@ -142,7 +142,7 @@ const detailView = async (order, req, headOffice) => {
     discountCode: order.discount_code || null,
     discountAmount: order.discount_amount || 0,
     payment: payment
-      ? { reference: payment.reference, status: payment.status, method: payment.method, amount: payment.amount, currency: payment.currency || null, paidAt: payment.paid_at || null }
+      ? { id: String(payment._id), reference: payment.reference, status: payment.status, method: payment.method, amount: payment.amount, currency: payment.currency || null, paidAt: payment.paid_at || null }
       : null,
     cancelReason: order.cancel_reason || null,
     cancelledAt: order.cancelled_at || null,

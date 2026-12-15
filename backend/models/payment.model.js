@@ -70,6 +70,15 @@ const paymentSchema = new mongoose.Schema(
     stock_released: { type: Boolean },
     stock_retaken: { type: Boolean },
     order_id: { type: String },
+    // Branch the order goes to (lib/order_branch.js), set at checkout. Missing means head office.
+    branchId: { type: mongoose.Schema.Types.ObjectId, ref: 'Shop' },
+
+    // Refunds (models/refund.model.js), in cents so totals never drift. refund_held_cents is
+    // what open and sent refunds add up to; it can never pass the amount paid. refund_open
+    // allows one open request at a time. refunded_cents counts refunds actually sent.
+    refund_held_cents: { type: Number, default: 0 },
+    refund_open: { type: Boolean },
+    refunded_cents: { type: Number, default: 0 },
 
     events: { type: [eventSchema], default: [] },
   },
@@ -78,6 +87,7 @@ const paymentSchema = new mongoose.Schema(
 
 paymentSchema.index({ user_id: 1, createdAt: -1 });
 paymentSchema.index({ status: 1, expires_at: 1 });
+paymentSchema.index({ branchId: 1, createdAt: -1 });
 paymentSchema.index(
   { user_id: 1, purpose: 1 },
   { unique: true, partialFilterExpression: { active: true }, name: 'one_active_payment_per_user' }

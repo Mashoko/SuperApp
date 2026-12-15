@@ -11,6 +11,7 @@ const NOTIFICATION_KINDS = [
   'REJECTED',
   'CORRECTION_REQUESTED',
   'EXPIRED',
+  'REFUND_SENT',
 ];
 
 // In-app inbox entry. Title and body are rendered server-side from fixed templates.

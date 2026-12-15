@@ -53,6 +53,7 @@ window.Session = (() => {
     // Pages in sidebar order, with the permission that makes each one useful.
     const PAGES = [
         ['orders.html', 'orders.view'],
+        ['payments.html', 'payments.view'],
         ['index.html', 'products.view'],
         ['categories.html', 'categories.view'],
         ['branches.html', 'branches.view'],

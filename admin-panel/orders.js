@@ -40,6 +40,7 @@
     delivered: 'Mark as delivered',
   };
   const PAYMENT_LABELS = { paid: 'Paid', pending: 'Not paid' };
+  const REFUND_LABELS = { due: 'Due', partly_refunded: 'Partly refunded', refunded: 'Refunded' };
   const METHOD_LABELS = { ecocash: 'EcoCash', onemoney: 'OneMoney', card: 'Card', web: 'Paynow web' };
 
   const money = (n) => (typeof n === 'number' ? `$${n.toFixed(2)}` : '');
@@ -154,7 +155,8 @@
           [o.customer, `${o.itemCount} item${o.itemCount === 1 ? '' : 's'}`, branchField.hidden ? null : o.branchName].filter(Boolean).join(' · ')
         ),
         o.hasShortages ? el('span', { className: 'ord-flag' }, 'Stock short') : null,
-        o.refundStatus === 'due' ? el('span', { className: 'ord-flag' }, 'Refund due') : null
+        o.refundStatus === 'due' ? el('span', { className: 'ord-flag' }, 'Refund due') : null,
+        o.refundStatus === 'partly_refunded' || o.refundStatus === 'refunded' ? el('span', { className: 'ord-flag ord-flag-quiet' }, REFUND_LABELS[o.refundStatus]) : null
       ),
       el('td', { 'data-label': 'Status' }, statusBadge(o.status)),
       el('td', { 'data-label': 'Payment' }, PAYMENT_LABELS[o.paymentStatus] || o.paymentStatus || ''),
@@ -400,7 +402,18 @@
       const o = order;
       actionArea.replaceChildren(actionsBar());
       const alerts = [];
-      if (o.refundStatus === 'due') alerts.push(el('p', { className: 'ord-alert' }, 'Refund due: this paid order was cancelled. Refund the customer outside the admin panel for now.'));
+      if (o.refundStatus === 'due') {
+        alerts.push(
+          el(
+            'p',
+            { className: 'ord-alert' },
+            'Refund due: this paid order was cancelled. ',
+            o.payment && o.payment.id && can('payments.view')
+              ? el('a', { className: 'ops-link', href: `payments.html?id=${encodeURIComponent(o.payment.id)}` }, 'Open the payment to refund it')
+              : 'Ask someone with payment access to refund it.'
+          )
+        );
+      }
       if (o.shortages.length) {
         alerts.push(el('p', { className: 'ord-alert' }, `Paid after the stock ran out: ${o.shortages.reduce((n, s) => n + s.quantity, 0)} item(s) were not in stock. Restock or refund before shipping.`));
       }
@@ -428,9 +441,9 @@
           section('Payment', facts([
             ['Status', PAYMENT_LABELS[o.paymentStatus] || o.paymentStatus],
             ['Method', o.payment ? METHOD_LABELS[o.payment.method] || o.payment.method : null],
-            ['Reference', o.payment ? o.payment.reference : null],
+            ['Reference', o.payment ? (can('payments.view') ? el('a', { className: 'ops-link', href: `payments.html?id=${encodeURIComponent(o.payment.id)}` }, o.payment.reference) : o.payment.reference) : null],
             ['Paid', o.payment && o.payment.paidAt ? timeEl(o.payment.paidAt) : null],
-            ['Refund', o.refundStatus === 'due' ? 'Due' : null],
+            ['Refund', o.refundStatus ? REFUND_LABELS[o.refundStatus] || o.refundStatus : null],
           ]))
         ),
         o.cancelReason ? section('Cancelled', facts([['Reason', o.cancelReason], ['Stock', o.stockReturned ? 'Returned to stock' : 'Nothing to return']])) : null,
@@ -449,6 +462,8 @@
   });
   for (const input of [statusSelect, branchSelect, fromInput, toInput]) input.addEventListener('change', reload);
 
+  const startQuery = new URLSearchParams(window.location.search).get('q');
+  if (startQuery) search.value = startQuery;
   tbody.replaceChildren(fullRow(el('p', {}, 'Loading...')));
   load();
 })();

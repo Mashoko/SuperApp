@@ -51,8 +51,9 @@ const orderSchema = new mongoose.Schema(
     },
     cancel_reason: { type: String, maxlength: 500 },
     cancelled_at: { type: Date },
-    // Set when a paid order is cancelled; phase 7 (refunds) takes it from here.
-    refund_status: { type: String, enum: ['due'] },
+    // due: a paid order was cancelled and needs refunding. partly_refunded / refunded: set
+    // when a refund is recorded as sent (models/refund.model.js). payment_status stays 'paid'.
+    refund_status: { type: String, enum: ['due', 'partly_refunded', 'refunded'] },
     // Whether a cancelled order's stock went back on the shelf (only ever once).
     stock_returned: { type: Boolean },
   },

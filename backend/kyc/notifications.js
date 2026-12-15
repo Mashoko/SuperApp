@@ -44,6 +44,10 @@ const TEMPLATES = Object.freeze({
     body: 'Your verified details have expired. Submit updated details before {deadline}.',
     bodyNoDeadline: 'Your verified details have expired. Please submit updated details.',
   },
+  REFUND_SENT: {
+    title: 'Refund sent',
+    body: 'We have sent you a refund of {amount} for order {order}. It can take a few days to show in your account.',
+  },
 });
 
 // e.g. "22 January 2027", always in UTC.
@@ -56,6 +60,14 @@ const formatDeadline = (date) =>
   });
 
 const FORMATTERS = {
+  amount: (value) => {
+    if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) throw new Error('Notification amount is missing.');
+    return `US$${value.toFixed(2)}`;
+  },
+  order: (value) => {
+    if (typeof value !== 'string' || !value.trim()) throw new Error('Notification order is missing.');
+    return value.trim();
+  },
   deadline: (value) => {
     const d = value instanceof Date ? value : new Date(value);
     if (value == null || Number.isNaN(d.getTime())) throw new Error('Notification deadline is missing.');

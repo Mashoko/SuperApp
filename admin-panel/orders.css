@@ -37,6 +37,10 @@
     color: var(--ops-danger);
 }
 
+.ord-flag-quiet {
+    color: var(--ops-muted);
+}
+
 .ord-flag {
     display: inline-block;
     margin-top: 4px;

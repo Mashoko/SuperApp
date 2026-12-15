@@ -1,0 +1,278 @@
+/* Payments page. Builds on ops.css. Colour marks state only: paid or sent (green),
+   waiting (amber), failed or rejected (red). Everything else stays neutral. */
+
+.pay-tabs {
+    display: flex;
+    gap: 4px;
+    margin-bottom: 12px;
+    border-bottom: 1px solid var(--ops-border);
+}
+
+.pay-tab {
+    min-height: 44px;
+    padding: 8px 16px;
+    border: 0;
+    border-bottom: 2px solid transparent;
+    background: none;
+    color: var(--ops-muted);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.pay-tab[aria-selected="true"] {
+    border-bottom-color: var(--ops-focus);
+    color: var(--ops-text);
+}
+
+.pay-tab:focus-visible {
+    outline: 2px solid var(--ops-focus);
+    outline-offset: 2px;
+}
+
+.pay-status {
+    display: inline-block;
+    padding: 2px 8px;
+    border: 1px solid var(--ops-border);
+    border-radius: 4px;
+    background: var(--ops-subtle);
+    color: var(--ops-text);
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.5;
+    white-space: nowrap;
+}
+
+.pay-st-good {
+    background: #ECFDF5;
+    border-color: rgba(6, 95, 70, 0.3);
+    color: #065F46;
+}
+
+.pay-st-wait {
+    background: var(--ops-warning-bg);
+    border-color: rgba(146, 64, 14, 0.3);
+    color: var(--ops-warning);
+}
+
+.pay-st-bad {
+    background: var(--ops-danger-bg);
+    border-color: rgba(185, 28, 28, 0.3);
+    color: var(--ops-danger);
+}
+
+.pay-ref,
+.pay-number {
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+}
+
+.pay-flag {
+    display: inline-block;
+    margin-top: 4px;
+    margin-right: 6px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--ops-warning);
+}
+
+.pay-flag-quiet {
+    color: var(--ops-muted);
+}
+
+.pay-reason {
+    overflow-wrap: anywhere;
+}
+
+.ops-table .ops-num {
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    text-align: right;
+}
+
+.ops-table td[data-label="Date"],
+.ops-table td[data-label="Asked"] {
+    white-space: nowrap;
+}
+
+.ops-filters .pay-show {
+    flex: 0 1 280px;
+}
+
+.ops-filters .pay-search {
+    flex: 1 1 100%;
+}
+
+.ops-filters .ops-field:not(.pay-search):not(.pay-date):not(.pay-show) {
+    flex: 1 1 130px;
+}
+
+.ops-filters .pay-date .ops-input {
+    width: 160px;
+}
+
+.pay-manual {
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--ops-border);
+    background: var(--ops-subtle);
+    font-size: 15px;
+}
+
+.pay-manual p {
+    margin: 0;
+    max-width: 75ch;
+}
+
+.pay-manual-title {
+    font-weight: 600;
+    margin-bottom: 4px !important;
+}
+
+/* Payment view */
+.pay-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 12px;
+}
+
+.pay-number {
+    margin: 0;
+    font-size: 20px;
+    overflow-wrap: anywhere;
+}
+
+.pay-head .ops-cell-sub {
+    margin: 2px 0 0;
+}
+
+.pay-alert,
+.pay-todo {
+    margin: 12px 0 0;
+    padding: 10px 12px;
+    border: 1px solid rgba(146, 64, 14, 0.3);
+    border-radius: 6px;
+    background: var(--ops-warning-bg);
+    color: var(--ops-warning);
+    font-size: 15px;
+}
+
+.pay-section {
+    margin-top: 20px;
+}
+
+.pay-section-title {
+    margin: 0 0 8px;
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--ops-muted);
+    text-shadow: none;
+}
+
+.pay-refunds,
+.pay-items,
+.pay-events {
+    margin: 8px 0 0;
+    padding: 0;
+    list-style: none;
+}
+
+.pay-refund {
+    padding: 12px;
+    border: 1px solid var(--ops-border);
+    border-radius: 6px;
+}
+
+.pay-refund + .pay-refund {
+    margin-top: 8px;
+}
+
+.pay-refund p {
+    margin: 4px 0 0;
+}
+
+.pay-refund-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+}
+
+.pay-refund-reason {
+    overflow-wrap: anywhere;
+}
+
+.pay-refund-buttons,
+.pay-form-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 10px;
+}
+
+.pay-form-buttons {
+    justify-content: flex-end;
+}
+
+.pay-form {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 12px;
+    border: 1px solid var(--ops-border);
+    border-radius: 6px;
+}
+
+.pay-form-title {
+    margin: 0;
+    font-weight: 600;
+}
+
+.pay-form .ops-hint {
+    margin: 0;
+}
+
+.pay-items li,
+.pay-events li {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 6px 0;
+    border-top: 1px solid var(--ops-border);
+}
+
+.pay-items li:first-child,
+.pay-events li:first-child {
+    border-top: 0;
+}
+
+.pay-events li {
+    flex-direction: column;
+    gap: 2px;
+}
+
+@media (max-width: 640px) {
+    .ops-filters .ops-field:not(.pay-search):not(.pay-date) {
+        flex: 1 1 100%;
+    }
+
+    .ops-filters .pay-date .ops-input {
+        width: 100%;
+    }
+
+    .ops-table .ops-num {
+        text-align: left;
+    }
+
+    .pay-refund-buttons .ops-btn,
+    .pay-form-buttons .ops-btn {
+        flex: 1 1 100%;
+    }
+}
+
+@media (pointer: coarse) {
+    .pay-refund-buttons .ops-btn,
+    .pay-form-buttons .ops-btn {
+        min-height: 44px;
+    }
+}

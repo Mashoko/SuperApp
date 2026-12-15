@@ -251,6 +251,7 @@ const startShopCheckout = async ({ userId, method, phone, shippingAddress, disco
       status: 'created',
       active: true,
       expires_at: new Date(Date.now() + expiryMinutes() * 60000),
+      branchId: await orderBranchId(priced.items),
     });
   } catch (err) {
     if (!isDuplicateKey(err)) throw err;

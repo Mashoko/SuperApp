@@ -90,7 +90,7 @@ describe('notify', () => {
   });
 
   test('every template renders without em dashes', () => {
-    const vars = { deadline: new Date('2027-01-22T00:00:00Z'), reason: 'Blurry photo' };
+    const vars = { deadline: new Date('2027-01-22T00:00:00Z'), reason: 'Blurry photo', amount: 12.5, order: 'SA-0123456789abcdef' };
     for (const kind of Object.keys(notifications.TEMPLATES)) {
       const { title, body } = notifications.render(kind, vars);
       expect(`${title} ${body}`).not.toMatch(/[—{}]/);
