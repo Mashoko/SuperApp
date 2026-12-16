@@ -64,7 +64,8 @@ class RegistrationRepositoryImpl implements RegistrationRepository {
       settings.dtmfMode = DtmfMode.RFC2833;
       settings.contact_uri = 'sip:${user.sipUri}';
 
-      keepAlive?.target = 'sip:$host';
+      // Keep-alive pings go to the line's own address (a real SIP user).
+      keepAlive?.target = user.sipUri;
       sipHelper.start(settings);
       await saveUser(user);
       return const Success(null);

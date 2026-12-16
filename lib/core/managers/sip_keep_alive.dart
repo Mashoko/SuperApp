@@ -7,13 +7,15 @@ import 'package:sip_ua/sip_ua.dart';
 ///
 /// The connection to the SIP server is dropped after about two minutes with
 /// no traffic (close code 1006, followed by a reconnect and a new REGISTER).
-/// An incoming call that arrives in that gap can be missed, and call audio
-/// does not travel over this socket, so a long call is idle too.
+/// An incoming call that arrives in that gap can be missed. (During a call
+/// the server sends its own OPTIONS every 15 s, so calls are not affected.)
 ///
 /// While the line is registered this sends a SIP OPTIONS request to the
-/// server every [interval]. The request and the server's reply keep the
-/// connection busy. Pinging stops when the line unregisters, registration
-/// fails or the connection closes.
+/// line's own address every [interval]. The server challenges it (407) and
+/// does not answer the authenticated retry, so the request times out after
+/// 32 s, but the exchange is enough to keep the connection open. Pinging
+/// stops when the line unregisters, registration fails or the connection
+/// closes.
 class SipKeepAlive implements SipUaHelperListener {
   SipKeepAlive(
     SIPUAHelper helper, {
@@ -33,8 +35,10 @@ class SipKeepAlive implements SipUaHelperListener {
   /// How often to ping. Must stay well under the server's ~120 s idle limit.
   final Duration interval;
 
-  /// The SIP server to ping, for example `sip:localvoip.ai.co.zw`. Set when
-  /// the line is registered; nothing is sent while it is null.
+  /// Where to send the ping: the line's own address, for example
+  /// `+263771234567@localvoip.ai.co.zw`. (sip_ua turns a bare domain into a
+  /// user of that name, which does not exist.) Set when the line is
+  /// registered; nothing is sent while it is null.
   String? target;
 
   Timer? _timer;
