@@ -1,5 +1,6 @@
 import 'package:get_it/get_it.dart';
 import 'package:sip_ua/sip_ua.dart';
+import '../managers/sip_keep_alive.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../users_client.dart';
 import '../../payments_client.dart';
@@ -64,6 +65,8 @@ Future<void> configureDependencies() async {
   
   final sipHelper = SIPUAHelper();
   getIt.registerSingleton<SIPUAHelper>(sipHelper);
+  // Pings the SIP server while registered so the idle socket is not dropped.
+  getIt.registerSingleton<SipKeepAlive>(SipKeepAlive(sipHelper));
 
   // Data sources
   getIt.registerLazySingleton<RegistrationLocalDataSource>(
@@ -78,7 +81,8 @@ Future<void> configureDependencies() async {
 
   // Repositories
   getIt.registerLazySingleton<RegistrationRepository>(
-    () => RegistrationRepositoryImpl(getIt(), getIt()),
+    () => RegistrationRepositoryImpl(getIt(), getIt(),
+        keepAlive: getIt<SipKeepAlive>()),
   );
   getIt.registerLazySingleton<CallRepository>(
     () => CallRepositoryImpl(getIt(), getIt()),

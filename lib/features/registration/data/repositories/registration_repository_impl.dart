@@ -4,12 +4,17 @@ import '../../../../core/utils/result.dart';
 import '../datasources/registration_local_data_source.dart';
 import 'package:flutter/foundation.dart';
 import 'package:sip_ua/sip_ua.dart';
+import '../../../../core/managers/sip_keep_alive.dart';
 
 class RegistrationRepositoryImpl implements RegistrationRepository {
   final RegistrationLocalDataSource localDataSource;
   final SIPUAHelper sipHelper;
 
-  RegistrationRepositoryImpl(this.localDataSource, this.sipHelper);
+  /// Told which server to ping so the idle SIP socket stays open.
+  final SipKeepAlive? keepAlive;
+
+  RegistrationRepositoryImpl(this.localDataSource, this.sipHelper,
+      {this.keepAlive});
 
   @override
   Future<Result<void>> register(SipUser user) async {
@@ -59,6 +64,7 @@ class RegistrationRepositoryImpl implements RegistrationRepository {
       settings.dtmfMode = DtmfMode.RFC2833;
       settings.contact_uri = 'sip:${user.sipUri}';
 
+      keepAlive?.target = 'sip:$host';
       sipHelper.start(settings);
       await saveUser(user);
       return const Success(null);

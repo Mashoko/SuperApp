@@ -1,6 +1,18 @@
 import 'package:sip_ua/sip_ua.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 
+/// The options for ending [call] with sip_ua's `hangup`.
+///
+/// Only rejecting an incoming call that has not been answered is a decline
+/// (603). Ending an answered call sends a plain BYE and cancelling an
+/// outgoing call that is still ringing sends a plain CANCEL, so the server
+/// does not record a normal hang-up as "Decline".
+Map<String, dynamic>? hangupOptions({
+  required bool incoming,
+  required bool unanswered,
+}) =>
+    incoming && unanswered ? {'status_code': 603} : null;
+
 abstract class CallDataSource {
   Future<Call> makeCall(String destination, {required bool voiceOnly});
   Future<void> acceptCall(Call call, {required bool hasVideo});
@@ -34,7 +46,10 @@ class CallDataSourceImpl implements CallDataSource {
   @override
   Future<void> hangupCall(Call call) async {
     try {
-      call.hangup({'status_code': 603});
+      call.hangup(hangupOptions(
+        incoming: call.direction == Direction.incoming,
+        unanswered: call.session.isInProgress(),
+      ));
     } catch (e) {
       // Ignore InvalidStateError if call is already ended
       if (e.toString().contains('InvalidStateError')) {
