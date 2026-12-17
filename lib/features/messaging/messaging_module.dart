@@ -31,7 +31,12 @@ void registerMessaging(GetIt getIt) {
           );
     final client = messagingBase == _mainBase ? getIt<AuthedHttpClient>() : AuthedHttpClient(session);
     return MessagingController(
-      api: MessagingApi(client: client, baseUrl: messagingBase),
+      api: MessagingApi(
+        client: client,
+        baseUrl: messagingBase,
+        token: () async => await session.token() ?? await session.refresh(),
+        refreshToken: session.refresh,
+      ),
       socket: MessagingSocket(
         url: messagingSocketUrl(messagingBase),
         token: session.token,

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/widgets.dart';
 import 'package:uuid/uuid.dart';
@@ -117,6 +118,9 @@ class MessagingController extends ChangeNotifier with WidgetsBindingObserver {
     notifyListeners();
     _sub = _socket.events.listen(_onEvent);
     _socket.start();
+    // Resend what was queued before the restart now, over REST if the socket
+    // is not up yet: never wait on a socket that may not connect at all.
+    _flushOutbox();
     unawaited(refreshConversations());
   }
 
@@ -282,8 +286,7 @@ class MessagingController extends ChangeNotifier with WidgetsBindingObserver {
     final list = bySeq.values.toList()..sort((a, b) => a.seq!.compareTo(b.seq!));
     _messages[conversationId] = list;
     if (acked.isNotEmpty) {
-      _outbox = _outbox.where((m) => !acked.contains(m.clientId)).toList();
-      _cache.saveOutbox(_outbox);
+      _forgetSent(acked, incoming);
     }
     if (persist) _cache.saveMessages(conversationId, list);
   }
@@ -298,6 +301,147 @@ class MessagingController extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   Future<List<ChatUser>> matchContacts(List<String> phones) => _api.matchContacts(phones);
+
+  /// Removes acknowledged messages from the outbox, keeping each sent file
+  /// as the cached copy of its attachment.
+  void _forgetSent(Set<String> clientIds, List<ChatMessage> stored) {
+    final byClient = {for (final m in stored) m.clientId: m};
+    for (final o in _outbox) {
+      if (!clientIds.contains(o.clientId)) continue;
+      final a = byClient[o.clientId]?.attachment;
+      if (o.localPath != null && a != null) {
+        unawaited(_cache.adoptSent(o.localPath!, a.id, name: a.name ?? o.localName ?? '', mime: a.mime));
+      }
+    }
+    final before = _outbox.length;
+    _outbox = _outbox.where((m) => !clientIds.contains(m.clientId)).toList();
+    if (_outbox.length != before) _cache.saveOutbox(_outbox);
+  }
+
+  // ---- files
+
+  final Map<String, double> _uploadProgress = {}; // clientId -> 0..1
+  final Map<String, double> _downloadProgress = {}; // attachmentId -> 0..1
+  final Map<String, Future<File>> _downloads = {};
+  final Set<String> _uploading = {};
+  DateTime _lastProgressNotify = DateTime.fromMillisecondsSinceEpoch(0);
+
+  double? uploadProgress(String clientId) => _uploadProgress[clientId];
+  double? downloadProgress(String attachmentId) => _downloadProgress[attachmentId];
+
+  void _progressChanged() {
+    final now = DateTime.now();
+    if (now.difference(_lastProgressNotify) < const Duration(milliseconds: 100)) return;
+    _lastProgressNotify = now;
+    notifyListeners();
+  }
+
+  /// Sends a photo, video, voice message or document. [kind] is image, video,
+  /// voice or file. The file is copied first, so the original may be deleted.
+  Future<void> sendFile(String conversationId, String kind, File file,
+      {required String name, String caption = '', int? durationMs, int? replyToSeq}) async {
+    final me = _myId;
+    if (me == null) return;
+    final clientId = _uuid.v4();
+    final copy = await _cache.keepForUpload(clientId, file, name);
+    final m = ChatMessage(
+      conversationId: conversationId,
+      senderId: me,
+      clientId: clientId,
+      text: caption.trim(),
+      createdAt: DateTime.now(),
+      replyToSeq: replyToSeq,
+      type: kind,
+      localPath: copy.path,
+      localName: name,
+      localDurationMs: durationMs,
+    );
+    _outbox = [..._outbox, m];
+    _cache.saveOutbox(_outbox);
+    notifyListeners();
+    _deliver(m);
+  }
+
+  Future<void> _upload(ChatMessage m) async {
+    if (!_uploading.add(m.clientId)) return;
+    _uploadProgress[m.clientId] = 0;
+    notifyListeners();
+    try {
+      final path = m.localPath;
+      if (path == null || !await File(path).exists()) {
+        _markFailed(m.clientId, 'The file is no longer on this phone.');
+        return;
+      }
+      final a = await _api.upload(m.conversationId, m.type, File(path), fileName: m.localName, onProgress: (p) {
+        _uploadProgress[m.clientId] = p;
+        _progressChanged();
+      });
+      final i = _outbox.indexWhere((o) => o.clientId == m.clientId);
+      if (i < 0) return; // discarded meanwhile
+      final uploaded = _outbox[i].withUploaded(a);
+      _outbox = [..._outbox]..[i] = uploaded;
+      _cache.saveOutbox(_outbox);
+      _uploading.remove(m.clientId);
+      _uploadProgress.remove(m.clientId);
+      notifyListeners();
+      _deliver(uploaded);
+    } catch (e) {
+      _uploadProgress.remove(m.clientId);
+      if (e is MessagingApiException && e.isPermanent) {
+        _markFailed(m.clientId, e.message);
+      } else {
+        _scheduleOutboxRetry();
+      }
+      notifyListeners();
+    } finally {
+      _uploading.remove(m.clientId);
+    }
+  }
+
+  /// The local copy of [a], downloading it first when needed. Concurrent
+  /// calls for the same file share one download.
+  Future<File> fileFor(ChatAttachment a) {
+    final running = _downloads[a.id];
+    if (running != null) return running;
+    final f = _fetch(a).whenComplete(() {
+      _downloads.remove(a.id);
+      _downloadProgress.remove(a.id);
+      notifyListeners();
+    });
+    _downloads[a.id] = f;
+    return f;
+  }
+
+  /// The local copy of [a] if it is already on this phone.
+  Future<File?> cachedFileFor(ChatAttachment a) async {
+    final f = await _cache.mediaFile(a.id, name: a.name ?? '', mime: a.mime);
+    return await f.exists() ? f : null;
+  }
+
+  Future<File> _fetch(ChatAttachment a) async {
+    final dest = await _cache.mediaFile(a.id, name: a.name ?? '', mime: a.mime);
+    if (await dest.exists()) return dest;
+    var url = a.urlUsable ? a.url : null;
+    url ??= (await _api.attachmentUrl(a.id)).url;
+    if (url == null) throw MessagingApiException(404, 'File not found.');
+    _downloadProgress[a.id] = 0;
+    notifyListeners();
+    try {
+      await _api.download(url, dest, onProgress: (p) {
+        _downloadProgress[a.id] = p;
+        _progressChanged();
+      });
+    } on MessagingApiException catch (e) {
+      if (e.status != 403) rethrow;
+      // The link expired between listing and download: get a new one once.
+      final fresh = await _api.attachmentUrl(a.id);
+      await _api.download(fresh.url!, dest, onProgress: (p) {
+        _downloadProgress[a.id] = p;
+        _progressChanged();
+      });
+    }
+    return dest;
+  }
 
   void sendText(String conversationId, String text, {int? replyToSeq}) {
     final me = _myId;
@@ -330,6 +474,9 @@ class MessagingController extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   void discardFailed(String clientId) {
+    for (final m in _outbox) {
+      if (m.clientId == clientId) unawaited(_cache.deleteFile(m.localPath));
+    }
     _outbox = _outbox.where((m) => m.clientId != clientId).toList();
     _cache.saveOutbox(_outbox);
     notifyListeners();
@@ -337,11 +484,18 @@ class MessagingController extends ChangeNotifier with WidgetsBindingObserver {
 
   void _deliver(ChatMessage m) {
     if (m.failed) return;
+    // A file goes up first; the message follows once the server has it.
+    if (m.hasMedia && m.attachment == null) {
+      unawaited(_upload(m));
+      return;
+    }
     if (_socket.send({
       'type': 'send',
       'conversationId': m.conversationId,
       'clientId': m.clientId,
       'text': m.text,
+      'messageType': m.type,
+      if (m.attachment != null) 'attachmentId': m.attachment!.id,
       if (m.replyToSeq != null) 'replyToSeq': m.replyToSeq,
     })) {
       return;
@@ -469,11 +623,10 @@ class MessagingController extends ChangeNotifier with WidgetsBindingObserver {
     final highest = (stored == null || stored.isEmpty) ? null : stored.last.seq;
     if (stored != null) {
       _mergeStored(convId, [m]);
-    } else {
+    } else if (m.senderId == _myId) {
       // History not loaded yet: opening the chat fetches it. Holding only this
       // message would make that sync start above it and skip older ones.
-      _outbox = _outbox.where((o) => o.clientId != m.clientId || m.senderId != _myId).toList();
-      _cache.saveOutbox(_outbox);
+      _forgetSent({m.clientId}, [m]);
     }
     // A gap means events were missed (reconnect race): fetch what is missing.
     if (highest != null && m.seq != null && m.seq! > highest + 1) {
@@ -493,7 +646,7 @@ class MessagingController extends ChangeNotifier with WidgetsBindingObserver {
     if (newer) {
       updated = c.copyWith(
         lastSeq: seq,
-        lastMessage: LastMessage(seq: seq, senderId: m.senderId, preview: m.text, at: m.createdAt),
+        lastMessage: LastMessage(seq: seq, senderId: m.senderId, preview: previewFor(m), at: m.createdAt, type: m.type),
         lastActivityAt: m.createdAt,
         unread: mine || active ? c.unread : c.unread + 1,
         readSeq: mine || active ? seq : c.readSeq,

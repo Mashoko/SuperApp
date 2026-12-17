@@ -97,6 +97,71 @@ class MessagingCache {
     _write(_messagesFile(conversationId), keep.map((m) => m.toJson()).toList());
   }
 
+  // ---- files
+
+  static String _ext(String name) {
+    final m = RegExp(r'\.([A-Za-z0-9]{1,8})$').firstMatch(name);
+    return m == null ? '' : '.${m.group(1)!.toLowerCase()}';
+  }
+
+  Future<Directory> _sub(String name) async {
+    final dir = _dir;
+    if (dir == null) throw StateError('Messaging cache is not open');
+    final d = Directory('${dir.path}/$name');
+    await d.create(recursive: true);
+    return d;
+  }
+
+  /// Copies a file the user picked into this account's outbox folder, so a
+  /// pending upload survives the picker deleting its temp file or a restart.
+  Future<File> keepForUpload(String clientId, File source, String name) async {
+    final dir = await _sub('outbox_files');
+    return source.copy('${dir.path}/${clientId.replaceAll(RegExp(r'[^A-Za-z0-9-]'), '')}${_ext(name)}');
+  }
+
+  /// Where the downloaded (or sent) copy of attachment [id] is kept.
+  Future<File> mediaFile(String id, {String name = '', String mime = ''}) async {
+    final dir = await _sub('media');
+    var ext = _ext(name);
+    if (ext.isEmpty) ext = _extForMime(mime);
+    return File('${dir.path}/${id.replaceAll(RegExp(r'[^A-Za-z0-9]'), '')}$ext');
+  }
+
+  static String _extForMime(String mime) => switch (mime.split(';').first) {
+        'image/jpeg' => '.jpg',
+        'image/png' => '.png',
+        'video/mp4' => '.mp4',
+        'video/quicktime' => '.mov',
+        'audio/mp4' => '.m4a',
+        'audio/ogg' => '.ogg',
+        'audio/wav' => '.wav',
+        'application/pdf' => '.pdf',
+        _ => '',
+      };
+
+  /// Moves a sent file from the outbox to the media folder under its new id,
+  /// so the sender never downloads their own photo again.
+  Future<void> adoptSent(String localPath, String id, {String name = '', String mime = ''}) async {
+    try {
+      final src = File(localPath);
+      if (!await src.exists()) return;
+      final dest = await mediaFile(id, name: name, mime: mime);
+      if (await dest.exists()) {
+        await src.delete();
+      } else {
+        await src.rename(dest.path);
+      }
+    } catch (_) {}
+  }
+
+  Future<void> deleteFile(String? path) async {
+    if (path == null) return;
+    try {
+      final f = File(path);
+      if (await f.exists()) await f.delete();
+    } catch (_) {}
+  }
+
   Future<List<ChatMessage>> outbox() async =>
       _maps(await _read('outbox.json')).map(ChatMessage.fromJson).toList();
 

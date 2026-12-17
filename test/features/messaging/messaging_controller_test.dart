@@ -92,6 +92,51 @@ class FakeApi implements MessagingApi {
   @override
   Future<void> receipt(String conversationId, String kind, int seq) async => receipts.add((kind, seq));
 
+  // ---- files
+  final uploads = <(String kind, String name)>[];
+  Object? uploadError;
+  Completer<void>? uploadGate;
+  int urlRequests = 0;
+  final downloads = <String>[];
+
+  @override
+  Future<ChatAttachment> upload(String conversationId, String kind, File file,
+      {String? fileName, void Function(double progress)? onProgress}) async {
+    onProgress?.call(0.5);
+    if (uploadGate != null) await uploadGate!.future;
+    if (uploadError != null) throw uploadError!;
+    uploads.add((kind, fileName ?? ''));
+    return ChatAttachment(
+      id: 'att${uploads.length}aaaaaaaaaaaaaaaaaaa',
+      kind: kind,
+      mime: kind == 'image' ? 'image/jpeg' : 'application/pdf',
+      size: await file.length(),
+      name: kind == 'file' ? fileName : null,
+      url: '/api/messaging/files/x?exp=1&sig=s',
+      urlExpiresAt: DateTime.now().add(const Duration(hours: 1)),
+    );
+  }
+
+  @override
+  Future<ChatAttachment> attachmentUrl(String attachmentId) async {
+    urlRequests++;
+    return ChatAttachment(
+      id: attachmentId,
+      kind: 'file',
+      mime: 'application/pdf',
+      size: 4,
+      url: '/fresh/$attachmentId',
+      urlExpiresAt: DateTime.now().add(const Duration(hours: 1)),
+    );
+  }
+
+  @override
+  Future<void> download(String path, File dest, {void Function(double progress)? onProgress}) async {
+    downloads.add(path);
+    await dest.parent.create(recursive: true);
+    await dest.writeAsString('file-bytes');
+  }
+
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
@@ -346,6 +391,111 @@ void main() {
     await settle();
     expect(ctrl.conversation(convId)!.peer!.online, isFalse);
     expect(ctrl.isTyping(convId), isFalse);
+  });
+
+  group('files', () {
+    late File picked;
+    setUp(() async {
+      picked = File('${tmp.path}/picked.pdf')..writeAsStringSync('%PDF-1.4 test');
+    });
+
+    test('a file is uploaded first, then sent over the socket with its type and attachment id', () async {
+      await ctrl.start();
+      await ctrl.openConversation(convId);
+      socket.goOnline();
+      await settle();
+      await ctrl.sendFile(convId, 'file', picked, name: 'report.pdf', caption: 'Q4');
+      await settle();
+      expect(api.uploads.single, ('file', 'report.pdf'));
+      final send = socket.sent.singleWhere((e) => e['type'] == 'send');
+      expect(send['messageType'], 'file');
+      expect(send['attachmentId'], startsWith('att1'));
+      expect(send['text'], 'Q4');
+
+      // Ack: the outbox copy becomes the cached copy of the attachment.
+      final pending = ctrl.messagesFor(convId).single;
+      final stored = ChatMessage(
+        id: 'm1',
+        conversationId: convId,
+        seq: 1,
+        senderId: me,
+        clientId: pending.clientId,
+        text: 'Q4',
+        createdAt: DateTime.now(),
+        type: 'file',
+        attachment: pending.attachment,
+      );
+      await socket.emit({'type': 'ack', 'message': stored.toJson()});
+      await settle();
+      expect(ctrl.messagesFor(convId).single.seq, 1);
+      expect(await ctrl.cachedFileFor(pending.attachment!), isNotNull);
+      expect(ctrl.conversation(convId)!.lastMessage!.preview, 'report.pdf: Q4');
+    });
+
+    test('the original can be deleted right after sending: the controller keeps its own copy', () async {
+      api.uploadGate = Completer<void>();
+      await ctrl.start();
+      await ctrl.openConversation(convId);
+      await ctrl.sendFile(convId, 'file', picked, name: 'report.pdf');
+      await picked.delete();
+      api.uploadGate!.complete();
+      await settle();
+      expect(api.uploads, hasLength(1));
+    });
+
+    test('a refused upload marks the message failed; a network error keeps it pending', () async {
+      await ctrl.start();
+      await ctrl.openConversation(convId);
+      api.uploadError = MessagingApiException(415, 'This type of file cannot be sent.', 'BAD_FILE');
+      await ctrl.sendFile(convId, 'file', picked, name: 'a.pdf');
+      await settle();
+      expect(ctrl.messagesFor(convId).single.failed, isTrue);
+
+      api.uploadError = const SocketException('offline');
+      await ctrl.sendFile(convId, 'file', picked, name: 'b.pdf');
+      await settle();
+      final second = ctrl.messagesFor(convId).last;
+      expect(second.isPending, isTrue);
+      expect(second.failed, isFalse);
+    });
+
+    test('an uploaded file is not uploaded again after a restart', () async {
+      await ctrl.start();
+      await ctrl.openConversation(convId); // socket offline, REST send fails
+      api.sendError = const SocketException('offline');
+      await ctrl.sendFile(convId, 'file', picked, name: 'once.pdf');
+      await settle();
+      expect(api.uploads, hasLength(1));
+      await ctrl.stop();
+
+      api.sendError = null;
+      final again = build();
+      await again.start();
+      await again.openConversation(convId);
+      await settle();
+      expect(api.uploads, hasLength(1), reason: 'the outbox kept the attachment id');
+      expect(api.sentRest.single.attachment, isNotNull);
+      await again.stop();
+    });
+
+    test('downloads use a fresh link when the stored one has expired, and only once', () async {
+      await ctrl.start();
+      final old = ChatAttachment(
+        id: 'bbbbbbbbbbbbbbbbbbbbbbbb',
+        kind: 'file',
+        mime: 'application/pdf',
+        size: 4,
+        name: 'old.pdf',
+        url: '/expired',
+        urlExpiresAt: DateTime.now().subtract(const Duration(minutes: 5)),
+      );
+      final results = await Future.wait([ctrl.fileFor(old), ctrl.fileFor(old)]);
+      expect(results[0].path, results[1].path);
+      expect(api.urlRequests, 1);
+      expect(api.downloads, ['/fresh/bbbbbbbbbbbbbbbbbbbbbbbb']);
+      await ctrl.fileFor(old);
+      expect(api.downloads, hasLength(1), reason: 'served from the cache the second time');
+    });
   });
 
   test("another account on the same device never sees the first account's chats", () async {

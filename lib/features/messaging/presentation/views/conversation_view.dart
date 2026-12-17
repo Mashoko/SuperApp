@@ -1,13 +1,21 @@
+import 'dart:io';
+
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../../../../core/app_colors.dart';
 import '../../../../core/di/inject.dart';
 import '../../../call/presentation/viewmodels/call_viewmodel.dart';
 import '../../data/messaging_models.dart';
 import '../messaging_controller.dart';
+import '../widgets/media_content.dart';
 import '../widgets/messaging_widgets.dart';
+import '../widgets/voice_recorder_bar.dart';
+import 'media_viewers.dart';
 
 /// One chat: messages newest at the bottom, a composer that stays above the
 /// keyboard, and a header with presence, typing and a voice-call button.
@@ -30,6 +38,7 @@ class _ConversationViewState extends State<ConversationView> {
   final _scroll = ScrollController();
   ChatMessage? _replyTo;
   bool _loadingOlder = false;
+  bool _recording = false;
 
   /// First unread seq when the chat was opened, for the "Unread messages" divider.
   int? _firstUnreadSeq;
@@ -122,15 +131,32 @@ class _ConversationViewState extends State<ConversationView> {
                   _focus.requestFocus();
                 },
               ),
-            ListTile(
-              leading: Icon(Icons.copy, color: c.text),
-              title: Text('Copy text', style: TextStyle(color: c.text)),
-              onTap: () {
-                Navigator.pop(sheet);
-                Clipboard.setData(ClipboardData(text: m.text));
-                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Copied')));
-              },
-            ),
+            if (m.text.trim().isNotEmpty)
+              ListTile(
+                leading: Icon(Icons.copy, color: c.text),
+                title: Text('Copy text', style: TextStyle(color: c.text)),
+                onTap: () {
+                  Navigator.pop(sheet);
+                  Clipboard.setData(ClipboardData(text: m.text));
+                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Copied')));
+                },
+              ),
+            if (m.hasMedia && (m.attachment != null || m.localPath != null))
+              ListTile(
+                leading: Icon(Icons.share_outlined, color: c.text),
+                title: Text('Share', style: TextStyle(color: c.text)),
+                onTap: () async {
+                  Navigator.pop(sheet);
+                  try {
+                    final file = m.localPath != null && File(m.localPath!).existsSync()
+                        ? File(m.localPath!)
+                        : await _ctrl.fileFor(m.attachment!);
+                    await SharePlus.instance.share(ShareParams(files: [XFile(file.path)]));
+                  } catch (e) {
+                    _toast('Could not share this file.');
+                  }
+                },
+              ),
             const SizedBox(height: 8),
           ],
         ),
@@ -235,6 +261,7 @@ class _ConversationViewState extends State<ConversationView> {
         peerName: conv?.title ?? '',
         onLongPress: () => _showActions(m),
         onTapFailed: m.failed ? () => _showActions(m) : null,
+        controller: _ctrl,
       ));
     }
     if (_loadingOlder) {
@@ -270,7 +297,7 @@ class _ConversationViewState extends State<ConversationView> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text('Replying to $who', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: c.brand)),
-                Text(r.text, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14, color: c.textSecondary)),
+                Text(previewFor(r), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14, color: c.textSecondary)),
               ],
             ),
           ),
@@ -286,16 +313,34 @@ class _ConversationViewState extends State<ConversationView> {
 
   Widget _composer() {
     final c = context.colors;
+    if (_recording) {
+      return VoiceRecorderBar(
+        onCancel: () => setState(() => _recording = false),
+        onSend: (file, ms) {
+          setState(() => _recording = false);
+          _sendFile('voice', file, name: file.uri.pathSegments.last, durationMs: ms, deleteAfter: true);
+        },
+      );
+    }
     final canSend = _text.text.trim().isNotEmpty;
     return Container(
       decoration: BoxDecoration(color: c.surface, border: Border(top: BorderSide(color: c.border, width: 0.5))),
       child: SafeArea(
         top: false,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
+          padding: const EdgeInsets.fromLTRB(4, 8, 8, 8),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
+              SizedBox(
+                width: 44,
+                height: 46,
+                child: IconButton(
+                  tooltip: 'Attach',
+                  icon: Icon(Icons.add_circle_outline, color: c.brand, size: 26),
+                  onPressed: _showAttachSheet,
+                ),
+              ),
               Expanded(
                 child: TextField(
                   controller: _text,
@@ -325,23 +370,184 @@ class _ConversationViewState extends State<ConversationView> {
               SizedBox(
                 width: 46,
                 height: 46,
-                child: IconButton.filled(
-                  tooltip: 'Send',
-                  onPressed: canSend ? _send : null,
-                  style: IconButton.styleFrom(
-                    backgroundColor: c.brandFill,
-                    foregroundColor: c.onBrandFill,
-                    disabledBackgroundColor: c.inset,
-                    disabledForegroundColor: c.textMuted,
-                  ),
-                  icon: const Icon(Icons.send_rounded, size: 22),
-                ),
+                child: canSend
+                    ? IconButton.filled(
+                        tooltip: 'Send',
+                        onPressed: _send,
+                        style: IconButton.styleFrom(backgroundColor: c.brandFill, foregroundColor: c.onBrandFill),
+                        icon: const Icon(Icons.send_rounded, size: 22),
+                      )
+                    : IconButton.filled(
+                        tooltip: 'Record a voice message',
+                        onPressed: () {
+                          _ctrl.setTyping(_id, false);
+                          setState(() => _recording = true);
+                        },
+                        style: IconButton.styleFrom(backgroundColor: c.brandFill, foregroundColor: c.onBrandFill),
+                        icon: const Icon(Icons.mic_none_rounded, size: 24),
+                      ),
               ),
             ],
           ),
         ),
       ),
     );
+  }
+
+  // ---- attachments
+
+  static const _maxBytes = {'image': 10 << 20, 'video': 50 << 20, 'voice': 10 << 20, 'file': 25 << 20};
+  static const _docExtensions = ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'odt', 'ods', 'txt', 'csv', 'zip'];
+  static const _videoExtensions = {'mp4', 'mov', 'm4v', '3gp'};
+
+  bool get _hasCamera {
+    try {
+      return Platform.isAndroid || Platform.isIOS;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  void _toast(String text) {
+    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+  }
+
+  /// Checks the size limit, then queues the file. [deleteAfter] removes the
+  /// original (a temp recording) once the controller has its own copy.
+  Future<void> _sendFile(String kind, File file,
+      {required String name, String caption = '', int? durationMs, bool deleteAfter = false}) async {
+    final size = await file.length();
+    if (size > _maxBytes[kind]!) {
+      final limit = _maxBytes[kind]! >> 20;
+      _toast(kind == 'image'
+          ? 'This photo is larger than $limit MB.'
+          : kind == 'video'
+              ? 'Videos can be at most $limit MB. Trim it and try again.'
+              : 'Files can be at most $limit MB.');
+      return;
+    }
+    await _ctrl.sendFile(_id, kind, file,
+        name: name, caption: caption, durationMs: durationMs, replyToSeq: _replyTo?.seq);
+    if (deleteAfter) {
+      try {
+        await file.delete();
+      } catch (_) {}
+    }
+    if (mounted) setState(() => _replyTo = null);
+    if (_scroll.hasClients) {
+      _scroll.animateTo(0, duration: const Duration(milliseconds: 200), curve: Curves.easeOut);
+    }
+  }
+
+  void _showAttachSheet() {
+    final c = context.colors;
+    Widget tile(IconData icon, String label, Future<void> Function() onTap) => ListTile(
+          leading: CircleAvatar(backgroundColor: c.brandSoft, foregroundColor: c.brand, child: Icon(icon, size: 22)),
+          title: Text(label, style: TextStyle(color: c.text, fontWeight: FontWeight.w500)),
+          minTileHeight: 56,
+          onTap: () {
+            Navigator.pop(context);
+            onTap();
+          },
+        );
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: c.surface,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(16))),
+      builder: (_) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const SizedBox(height: 8),
+            if (_hasCamera) tile(Icons.photo_camera_outlined, 'Camera', _pickCameraPhoto),
+            if (_hasCamera) tile(Icons.videocam_outlined, 'Record video', _pickCameraVideo),
+            tile(Icons.photo_library_outlined, 'Photos and videos', _pickGallery),
+            tile(Icons.description_outlined, 'Document', _pickDocument),
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
+    );
+  }
+
+  final _picker = ImagePicker();
+
+  Future<void> _pickCameraPhoto() async {
+    try {
+      final x = await _picker.pickImage(source: ImageSource.camera, maxWidth: 1600, maxHeight: 1600, imageQuality: 80);
+      if (x != null) await _previewAndSend([PickedMedia(file: File(x.path), isVideo: false, name: x.name)]);
+    } catch (_) {
+      _toast('The camera could not be opened.');
+    }
+  }
+
+  Future<void> _pickCameraVideo() async {
+    try {
+      final x = await _picker.pickVideo(source: ImageSource.camera, maxDuration: const Duration(minutes: 3));
+      if (x != null) await _previewAndSend([PickedMedia(file: File(x.path), isVideo: true, name: x.name)]);
+    } catch (_) {
+      _toast('The camera could not be opened.');
+    }
+  }
+
+  Future<void> _pickGallery() async {
+    try {
+      // Photos are resized and re-compressed here; the server also strips their metadata.
+      final picked = await _picker.pickMultipleMedia(maxWidth: 1600, maxHeight: 1600, imageQuality: 80, limit: 10);
+      if (picked.isEmpty) return;
+      final items = [
+        for (final x in picked.take(10))
+          PickedMedia(
+            file: File(x.path),
+            isVideo: _videoExtensions.contains(x.name.split('.').last.toLowerCase()),
+            name: x.name,
+          ),
+      ];
+      await _previewAndSend(items);
+    } catch (_) {
+      _toast('Your photos could not be opened.');
+    }
+  }
+
+  Future<void> _previewAndSend(List<PickedMedia> items) async {
+    final conv = _ctrl.conversation(_id);
+    final caption = await Navigator.of(context).push<String>(
+      MaterialPageRoute(builder: (_) => SendPreviewPage(items: items, recipient: conv?.title ?? 'chat')),
+    );
+    if (caption == null) return;
+    for (var i = 0; i < items.length; i++) {
+      final it = items[i];
+      await _sendFile(it.isVideo ? 'video' : 'image', it.file, name: it.name, caption: i == 0 ? caption : '');
+    }
+  }
+
+  Future<void> _pickDocument() async {
+    try {
+      final result = await FilePicker.platform.pickFiles(type: FileType.custom, allowedExtensions: _docExtensions);
+      final f = result?.files.single;
+      if (f == null || f.path == null) return;
+      if (!mounted) return;
+      final c = context.colors;
+      final conv = _ctrl.conversation(_id);
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (d) => AlertDialog(
+          title: Text('Send to ${conv?.title ?? 'this chat'}?'),
+          content: Text('${f.name}\n${formatBytes(f.size)}'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Cancel')),
+            FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: c.brandFill, foregroundColor: c.onBrandFill),
+              onPressed: () => Navigator.pop(d, true),
+              child: const Text('Send'),
+            ),
+          ],
+        ),
+      );
+      if (ok == true) await _sendFile('file', File(f.path!), name: f.name);
+    } catch (_) {
+      _toast('The file could not be opened.');
+    }
   }
 }
 
@@ -355,9 +561,11 @@ class _Bubble extends StatelessWidget {
     required this.repliedIsMine,
     required this.peerName,
     required this.onLongPress,
+    required this.controller,
     this.onTapFailed,
   });
 
+  final MessagingController controller;
   final ChatMessage message;
   final bool mine;
   final DeliveryState? state;
@@ -376,6 +584,34 @@ class _Bubble extends StatelessWidget {
     const r = Radius.circular(16);
     const tail = Radius.circular(4);
     final time = DateFormat.Hm().format(message.createdAt);
+    final visual = message.type == 'image' || message.type == 'video';
+    final mediaWidth = (MediaQuery.of(context).size.width * 0.68).clamp(180.0, 280.0);
+    final hasText = message.text.trim().isNotEmpty;
+    final meta0 = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(time, style: TextStyle(fontSize: 11, color: meta, fontFeatures: const [FontFeature.tabularFigures()])),
+        if (state != null) ...[
+          const SizedBox(width: 3),
+          DeliveryTicks(state: state!, size: 15, color: meta, readColor: mine ? const Color(0xFF9EE7FF) : null),
+        ],
+      ],
+    );
+
+    Widget? media;
+    switch (message.type) {
+      case 'image':
+        media = SizedBox(width: mediaWidth, child: ImageContent(message: message, controller: controller));
+      case 'video':
+        media = SizedBox(width: mediaWidth, child: VideoContent(message: message, controller: controller));
+      case 'voice':
+        media = VoiceContent(message: message, controller: controller, mine: mine);
+      case 'file':
+        media = ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: mediaWidth),
+          child: FileContent(message: message, controller: controller, mine: mine),
+        );
+    }
 
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 2),
@@ -389,7 +625,7 @@ class _Bubble extends StatelessWidget {
                 onLongPress: onLongPress,
                 onTap: onTapFailed,
                 child: Container(
-                  padding: const EdgeInsets.fromLTRB(12, 8, 10, 6),
+                  padding: visual ? const EdgeInsets.fromLTRB(4, 4, 4, 6) : const EdgeInsets.fromLTRB(12, 8, 10, 6),
                   decoration: BoxDecoration(
                     color: bg,
                     border: mine ? null : Border.all(color: c.border, width: 0.5),
@@ -404,33 +640,34 @@ class _Bubble extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      if (replied != null) _quote(context, fg),
-                      Wrap(
-                        alignment: WrapAlignment.end,
-                        crossAxisAlignment: WrapCrossAlignment.end,
-                        spacing: 8,
-                        children: [
-                          SelectableText.rich(
-                            TextSpan(text: message.text),
-                            style: TextStyle(fontSize: 16, color: fg, height: 1.35),
-                            onTap: onTapFailed,
+                      if (replied != null)
+                        Padding(
+                          padding: visual ? const EdgeInsets.fromLTRB(4, 4, 4, 0) : EdgeInsets.zero,
+                          child: _quote(context, fg),
+                        ),
+                      if (media != null) media,
+                      if (hasText || media == null)
+                        Padding(
+                          padding: visual ? const EdgeInsets.fromLTRB(8, 6, 6, 0) : (media != null ? const EdgeInsets.only(top: 6) : EdgeInsets.zero),
+                          child: Wrap(
+                            alignment: WrapAlignment.end,
+                            crossAxisAlignment: WrapCrossAlignment.end,
+                            spacing: 8,
+                            children: [
+                              SelectableText.rich(
+                                TextSpan(text: message.text),
+                                style: TextStyle(fontSize: 16, color: fg, height: 1.35),
+                                onTap: onTapFailed,
+                              ),
+                              Padding(padding: const EdgeInsets.only(top: 4), child: meta0),
+                            ],
                           ),
-                          Padding(
-                            padding: const EdgeInsets.only(top: 4),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(time,
-                                    style: TextStyle(fontSize: 11, color: meta, fontFeatures: const [FontFeature.tabularFigures()])),
-                                if (state != null) ...[
-                                  const SizedBox(width: 3),
-                                  DeliveryTicks(state: state!, size: 15, color: meta, readColor: mine ? const Color(0xFF9EE7FF) : null),
-                                ],
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
+                        )
+                      else
+                        Padding(
+                          padding: EdgeInsets.only(top: 4, right: visual ? 6 : 0),
+                          child: SizedBox(width: visual ? mediaWidth - 6 : null, child: Align(alignment: Alignment.centerRight, child: meta0)),
+                        ),
                       if (message.failed)
                         Padding(
                           padding: const EdgeInsets.only(top: 4),
@@ -465,7 +702,7 @@ class _Bubble extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           Text(who, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: mine ? c.onBrandFill : c.brand)),
-          Text(msg?.text ?? 'Earlier message',
+          Text(msg == null ? 'Earlier message' : previewFor(msg),
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(fontSize: 14, color: fg.withValues(alpha: 0.8))),

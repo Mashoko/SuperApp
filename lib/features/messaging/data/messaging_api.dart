@@ -1,4 +1,7 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
+import 'dart:math';
 
 import 'package:http/http.dart' as http;
 
@@ -22,12 +25,25 @@ class MessagingApiException implements Exception {
 
 /// REST client for `/api/messaging`. [client] adds the app-user token.
 class MessagingApi {
-  MessagingApi({required http.Client client, required String baseUrl})
-      : _client = client,
-        _base = '$baseUrl/api/messaging';
+  MessagingApi({
+    required http.Client client,
+    required String baseUrl,
+    Future<String?> Function()? token,
+    Future<String?> Function()? refreshToken,
+  })  : _client = client,
+        _host = baseUrl,
+        _base = '$baseUrl/api/messaging',
+        _token = token,
+        _refreshToken = refreshToken;
 
   final http.Client _client;
+  final String _host;
   final String _base;
+  final Future<String?> Function()? _token;
+  final Future<String?> Function()? _refreshToken;
+
+  /// Full URL for a signed path the server returned (`/api/messaging/files/...`).
+  Uri absolute(String path) => Uri.parse(path.startsWith('http') ? path : '$_host$path');
   static const _timeout = Duration(seconds: 20);
   static const _json = {'Content-Type': 'application/json'};
 
@@ -99,6 +115,8 @@ class MessagingApi {
     final body = await _post('/conversations/${Uri.encodeComponent(m.conversationId)}/messages', {
       'clientId': m.clientId,
       'text': m.text,
+      'type': m.type,
+      if (m.attachment != null) 'attachmentId': m.attachment!.id,
       if (m.replyToSeq != null) 'replyToSeq': m.replyToSeq,
     });
     return ChatMessage.fromJson(Map<String, dynamic>.from(body['message'] as Map));
@@ -106,6 +124,116 @@ class MessagingApi {
 
   Future<void> receipt(String conversationId, String kind, int seq) async {
     await _post('/conversations/${Uri.encodeComponent(conversationId)}/receipts', {'kind': kind, 'seq': seq});
+  }
+
+  /// A fresh signed URL for a file in one of the caller's conversations.
+  Future<ChatAttachment> attachmentUrl(String attachmentId) async {
+    final body = await _get('/attachments/${Uri.encodeComponent(attachmentId)}/url');
+    return ChatAttachment.fromJson(Map<String, dynamic>.from(body['attachment'] as Map));
+  }
+
+  /// Uploads [file] as [kind] (image, video, voice, file) for a conversation,
+  /// streaming it and reporting progress from 0 to 1. On a 401 the session is
+  /// refreshed once and the upload restarted.
+  Future<ChatAttachment> upload(String conversationId, String kind, File file,
+      {String? fileName, void Function(double progress)? onProgress}) async {
+    var token = await _token?.call();
+    for (var attempt = 0; attempt < 2; attempt++) {
+      final res = await _uploadOnce(conversationId, kind, file, fileName, token, onProgress);
+      final refresh = _refreshToken;
+      if (res.status == 401 && attempt == 0 && refresh != null) {
+        token = await refresh();
+        if (token != null) continue;
+      }
+      Object? decoded;
+      try {
+        decoded = jsonDecode(res.body);
+      } catch (_) {}
+      if (res.status == 201 && decoded is Map && decoded['attachment'] is Map) {
+        return ChatAttachment.fromJson(Map<String, dynamic>.from(decoded['attachment'] as Map));
+      }
+      final map = decoded is Map ? decoded : const {};
+      throw MessagingApiException(
+        res.status,
+        map['message'] is String ? map['message'] as String : 'Upload failed (${res.status}).',
+        map['code'] as String?,
+      );
+    }
+    throw MessagingApiException(401, 'Sign in again to send files.');
+  }
+
+  Future<({int status, String body})> _uploadOnce(String conversationId, String kind, File file, String? fileName,
+      String? token, void Function(double)? onProgress) async {
+    final uri = Uri.parse('$_base/conversations/${Uri.encodeComponent(conversationId)}/attachments?kind=$kind');
+    final boundary = 'msg${Random.secure().nextInt(1 << 32)}${DateTime.now().microsecondsSinceEpoch}';
+    final name = (fileName ?? file.uri.pathSegments.last).replaceAll(RegExp(r'["\r\n]'), '_');
+    final head = utf8.encode('--$boundary\r\n'
+        'Content-Disposition: form-data; name="file"; filename="$name"\r\n'
+        'Content-Type: application/octet-stream\r\n\r\n');
+    final tail = utf8.encode('\r\n--$boundary--\r\n');
+    final length = await file.length();
+    final total = head.length + length + tail.length;
+
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 20);
+    try {
+      final req = await client.postUrl(uri);
+      req.headers.set(HttpHeaders.contentTypeHeader, 'multipart/form-data; boundary=$boundary');
+      if (token != null) req.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
+      req.contentLength = total;
+      var sent = 0;
+      void progress(int n) {
+        sent += n;
+        onProgress?.call(total == 0 ? 1 : sent / total);
+      }
+
+      req.add(head);
+      progress(head.length);
+      await for (final chunk in file.openRead()) {
+        req.add(chunk);
+        progress(chunk.length);
+      }
+      req.add(tail);
+      progress(tail.length);
+      final res = await req.close().timeout(const Duration(minutes: 5));
+      final body = await res.transform(utf8.decoder).join();
+      return (status: res.statusCode, body: body);
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  /// Downloads a signed [path] to [dest] (written to a temp file, then renamed).
+  Future<void> download(String path, File dest, {void Function(double progress)? onProgress}) async {
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 20);
+    final tmp = File('${dest.path}.part');
+    try {
+      final req = await client.getUrl(absolute(path));
+      final res = await req.close();
+      if (res.statusCode != 200) {
+        await res.drain<void>();
+        throw MessagingApiException(res.statusCode,
+            res.statusCode == 403 ? 'The download link expired.' : 'Could not download the file (${res.statusCode}).');
+      }
+      final total = res.contentLength;
+      var got = 0;
+      await tmp.parent.create(recursive: true);
+      final sink = tmp.openWrite();
+      try {
+        await for (final chunk in res) {
+          sink.add(chunk);
+          got += chunk.length;
+          if (total > 0) onProgress?.call(got / total);
+        }
+      } finally {
+        await sink.close();
+      }
+      await tmp.rename(dest.path);
+    } catch (e) {
+      if (await tmp.exists()) await tmp.delete();
+      rethrow;
+    } finally {
+      client.close(force: true);
+    }
   }
 
   /// The app users among [phones] (any format; the server normalises them).

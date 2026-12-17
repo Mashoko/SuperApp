@@ -247,6 +247,13 @@ class _FilterChip extends StatelessWidget {
   }
 }
 
+const _typeIcons = {
+  'image': Icons.photo_outlined,
+  'video': Icons.videocam_outlined,
+  'voice': Icons.mic_none_rounded,
+  'file': Icons.description_outlined,
+};
+
 class _ConversationRow extends StatelessWidget {
   const _ConversationRow({required this.conversation, required this.myId, required this.typing, required this.onTap});
 
@@ -309,6 +316,10 @@ class _ConversationRow extends StatelessWidget {
                     children: [
                       if (state != null && !typing) ...[
                         DeliveryTicks(state: state, size: 16),
+                        const SizedBox(width: 4),
+                      ],
+                      if (!typing && last != null && _typeIcons[last.type] != null) ...[
+                        Icon(_typeIcons[last.type], size: 16, color: c.textSecondary),
                         const SizedBox(width: 4),
                       ],
                       Expanded(
