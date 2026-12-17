@@ -40,6 +40,9 @@ const appUserSchema = new mongoose.Schema(
     },
     // People this user blocked in Messages.
     messagingBlocked: { type: [mongoose.Schema.Types.ObjectId], default: undefined },
+    // Set by staff acting on a report: until then this user can read Messages
+    // but not send. Year 9999 means no end date.
+    messagingSuspendedUntil: { type: Date },
     kyc: { type: kycSchema, default: () => ({}) },
   },
   { timestamps: true }

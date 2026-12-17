@@ -139,6 +139,14 @@ const PERMISSION_GROUPS = [
     ],
   },
   {
+    key: 'messaging',
+    label: 'Messages',
+    permissions: [
+      ['messaging.reports.view', 'View Messages reports'],
+      ['messaging.reports.act', 'Dismiss reports and suspend Messages accounts'],
+    ],
+  },
+  {
     key: 'system',
     label: 'System',
     permissions: [['system.diagnostics.view', 'View system diagnostics']],

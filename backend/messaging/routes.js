@@ -4,6 +4,7 @@ const multer = require('multer');
 const { rateLimit, ipKeyGenerator } = require('express-rate-limit');
 const { requireAppUser } = require('../middleware/auth.middleware');
 const service = require('./service');
+const reports = require('./reports');
 const storage = require('./storage');
 const media = require('./media');
 const Attachment = require('./models/attachment.model');
@@ -165,6 +166,7 @@ router.post(
       return res.status(400).json({ message: 'kind must be image, video, voice or file.', code: 'BAD_INPUT' });
     }
     await service.loadForMember(me(req), req.params.id);
+    await service.assertCanSend(me(req));
     await new Promise((resolve, reject) => upload(req, res, (err) => (err ? reject(err) : resolve())));
     if (!req.file) return res.status(400).json({ message: 'No file was sent.', code: 'BAD_INPUT' });
     const attachment = await service.createAttachment(me(req), req.params.id, kind, req.file.path, req.file.originalname);
@@ -193,6 +195,13 @@ router.put('/blocked/:userId', privacyLimiter, handle(async (req, res) => {
 
 router.delete('/blocked/:userId', privacyLimiter, handle(async (req, res) => {
   res.json(await service.setBlocked(me(req), req.params.userId, false));
+}));
+
+// Reports go to staff. At most 20 a day per person.
+const reportLimiter = limiter(24 * 60 * 60 * 1000, 20);
+
+router.post('/reports', reportLimiter, handle(async (req, res) => {
+  res.status(201).json(await reports.createReport(me(req), req.body || {}));
 }));
 
 router.post('/contacts/match', matchLimiter, handle(async (req, res) => {

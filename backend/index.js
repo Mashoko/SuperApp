@@ -157,6 +157,7 @@ app.use('/api/app-auth', require('./routes/app_auth.routes'));
 app.use('/api/kyc', require('./kyc/routes/kyc_user.routes'));
 app.use('/api/notifications', require('./kyc/routes/notifications.routes'));
 app.use('/api/admin/kyc', require('./kyc/routes/kyc_admin.routes'));
+app.use('/api/admin/messaging', require('./messaging/admin_routes'));
 const { adminStaffRouter, publicStaffAuthRouter } = require('./routes/staff.routes');
 app.use('/api/admin/audit', require('./routes/audit.routes'));
 app.use('/api/admin/branches', require('./routes/branches.routes'));
@@ -1177,6 +1178,9 @@ if (require.main === module) {
   else server.listen(PORT, onListen);
   // The KYC reminder job never starts under tests (require.main is not this file there).
   const { kycKeyAvailable } = require('./kyc/crypto');
+  if (process.env.MESSAGING_REPORT_JOB_ENABLED !== 'false') {
+    require('./messaging/reports').startReportPurgeJob();
+  }
   if (process.env.KYC_JOB_ENABLED !== 'false' && kycKeyAvailable()) {
     require('./kyc/job').startKycJob();
   }

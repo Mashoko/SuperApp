@@ -66,6 +66,12 @@ const ROLE_DEFINITIONS = [
     description: 'Reviews verification submissions. No shop access.',
     permissions: ['kyc.view', 'kyc.review', 'kyc.approve', 'kyc.reject', 'kyc.request_correction'],
   },
+  {
+    key: 'messages_moderator',
+    name: 'Messages moderator',
+    description: 'Reviews Messages reports and suspends accounts. Sees only what was reported.',
+    permissions: [...group('messaging')],
+  },
 ];
 
 // Fail at start-up, not at request time, if the matrix names an unknown permission.

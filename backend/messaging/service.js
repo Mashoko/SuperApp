@@ -7,6 +7,7 @@ const hub = require('./hub');
 const storage = require('./storage');
 const media = require('./media');
 const privacy = require('./privacy');
+const Report = require('./models/report.model');
 const { canonicalUsername } = require('../lib/phone');
 
 class MessagingError extends Error {
@@ -297,6 +298,23 @@ const MESSAGE_TYPES = ['text', 'image', 'video', 'voice', 'file'];
 // every member's open sockets. Idempotent on (sender, clientId).
 // Returns { message, created }.
 // `internal` holds server-set fields (forwarded) that clients cannot send.
+const FOREVER_YEAR = 9999;
+const DATE_FORMAT = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Africa/Harare' });
+
+// Staff can suspend a reported user's sending. Reading stays open.
+const assertCanSend = async (userId) => {
+  const u = await AppUser.findById(userId, { messagingSuspendedUntil: 1 }).lean();
+  const until = u?.messagingSuspendedUntil;
+  if (!until || until <= new Date()) return;
+  throw new MessagingError(
+    403,
+    until.getUTCFullYear() >= FOREVER_YEAR
+      ? 'Your Messages account is suspended. You can still read your chats.'
+      : `Your Messages account is suspended until ${DATE_FORMAT.format(until)}. You can still read your chats.`,
+    'SUSPENDED'
+  );
+};
+
 const sendMessage = async (userId, conversationId, { clientId, text, replyToSeq, type = 'text', attachmentId } = {}, internal = {}) => {
   if (typeof clientId !== 'string' || !CLIENT_ID.test(clientId)) {
     throw new MessagingError(400, 'Invalid clientId.', 'BAD_INPUT');
@@ -317,6 +335,7 @@ const sendMessage = async (userId, conversationId, { clientId, text, replyToSeq,
   }
   const reply = parseSeq(replyToSeq);
   const conv = await loadForMember(userId, conversationId);
+  await assertCanSend(userId);
   // One-to-one chats: you cannot message someone you blocked, and a message to
   // someone who blocked you reaches only your own devices (one tick, never
   // delivered), so they are not told.
@@ -557,9 +576,13 @@ const editMessage = async (userId, conversationId, seq, text) => {
 
 // Removes a stored file once no attachment record points at it any more
 // (forwarded copies share the bytes).
+// A file is erased once no message uses it and no report keeps it as evidence.
 const releaseAttachment = async (attachmentId) => {
   const a = await Attachment.findByIdAndDelete(attachmentId);
-  if (a && !(await Attachment.exists({ storageKey: a.storageKey }))) storage.remove(a.storageKey);
+  if (!a) return;
+  if (await Attachment.exists({ storageKey: a.storageKey })) return;
+  if (await Report.exists({ 'evidence.attachment.storageKey': a.storageKey })) return;
+  storage.remove(a.storageKey);
 };
 
 // "Delete for everyone": the sender erases the text and file of their message,
@@ -907,6 +930,7 @@ const loadGroup = async (userId, conversationId, { admin = false } = {}) => {
 
 const createGroup = async (userId, { title, phones } = {}) => {
   const name = cleanTitle(title);
+  await assertCanSend(userId);
   const users = await usersForPhones(userId, phones);
   await assertCanAdd(userId, users);
   if (users.length + 1 > Conversation.MAX_GROUP_MEMBERS) {
@@ -1190,6 +1214,14 @@ const typingRecipients = async (userId, recipientIds) => {
 
 module.exports = {
   MessagingError,
+  assertCanSend,
+  loadMessage,
+  loadForMember,
+  fromSeqOf,
+  memberOf,
+  hiddenFrom,
+  nameOf,
+  FOREVER_YEAR,
   getPrivacy,
   updatePrivacy,
   setBlocked,
