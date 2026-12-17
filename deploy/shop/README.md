@@ -39,6 +39,16 @@ git archive --format=tar HEAD backend admin-panel ':!backend/tests' \
 
 The archive never contains `.env`, `uploads/` or `kyc_storage/`, so they are kept.
 
+## Messages WebSocket
+
+Messages uses a WebSocket at `wss://shop.ai.co.zw/ws/messaging` (added 2026-12-17). The live site file was edited by certbot, so `install-nginx.sh` does not replace it. Add the location once with:
+
+```bash
+sudo bash ~/superapp/deploy/add-messaging-ws.sh
+```
+
+It backs the site file up, inserts the block, and reloads nginx only if `nginx -t` passes. Live connections are tracked in memory, which is another reason to keep `instances: 1`.
+
 ## Check
 
 ```bash
