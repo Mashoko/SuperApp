@@ -8,6 +8,8 @@ process.env.KYC_ENCRYPTION_KEY =
   process.env.KYC_ENCRYPTION_KEY || Buffer.alloc(32, 0x42).toString('base64');
 process.env.KYC_STORAGE_DIR =
   process.env.KYC_STORAGE_DIR || fs.mkdtempSync(path.join(os.tmpdir(), 'kyc-test-'));
+process.env.MESSAGING_STORAGE_DIR =
+  process.env.MESSAGING_STORAGE_DIR || fs.mkdtempSync(path.join(os.tmpdir(), 'messaging-test-'));
 
 // Never let tests reach the live Paynow integration configured in backend/.env.
 // dotenv does not override variables that are already set, even to ''.

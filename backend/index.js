@@ -170,6 +170,8 @@ app.use('/api/admin/refunds', adminPayments.refunds);
 app.use('/api/admin', adminStaffRouter);
 app.use('/api/auth', publicStaffAuthRouter);
 app.use('/api/payments', require('./routes/payments.routes'));
+// Signed file downloads first: the main messaging router requires a login.
+app.use('/api/messaging/files', require('./messaging/routes').filesRouter);
 app.use('/api/messaging', require('./messaging/routes'));
 // Kept for older scripts: creates an active Catalogue editor. New accounts are
 // made from the Staff page (POST /api/admin/staff), which supports roles and invitations.

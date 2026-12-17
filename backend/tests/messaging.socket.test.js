@@ -177,3 +177,22 @@ test('flooding is rate limited', async () => {
   const err = await wa.waitFor((e) => e.type === 'error' && e.code === 'RATE_LIMITED');
   expect(err).toBeTruthy();
 });
+
+test('a photo can be sent over the socket (messageType, not the event type)', async () => {
+  const fx = require('./helpers/media_fixtures');
+  const a = await newUser();
+  const b = await newUser();
+  const conv = await openChat(a, b);
+  const up = await request(app)
+    .post(`/api/messaging/conversations/${conv.id}/attachments?kind=image`)
+    .set(a.auth)
+    .attach('file', fx.jpegWithGps(), 'p.jpg');
+  expect(up.status).toBe(201);
+  const wa = await connect(a.token);
+  const wb = await connect(b.token);
+  wa.emitJson({ type: 'send', conversationId: conv.id, clientId: 'photo-msg-1', messageType: 'image', attachmentId: up.body.attachment.id });
+  const ack = await wa.waitFor((e) => e.type === 'ack');
+  expect(ack.message).toMatchObject({ type: 'image', attachment: { id: up.body.attachment.id, kind: 'image' } });
+  const got = await wb.waitFor((e) => e.type === 'message');
+  expect(got.message.attachment.url).toMatch(/^\/api\/messaging\/files\//);
+});

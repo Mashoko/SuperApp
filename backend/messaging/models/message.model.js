@@ -12,8 +12,10 @@ const messageSchema = new mongoose.Schema(
     // Id the sending device made. A retried send with the same id returns the
     // stored message instead of creating a second one.
     clientId: { type: String, required: true, maxlength: 64 },
-    type: { type: String, enum: ['text'], default: 'text' },
+    type: { type: String, enum: ['text', 'image', 'video', 'voice', 'file'], default: 'text' },
+    // The message text, or the caption of a photo, video or file.
     text: { type: String, maxlength: MAX_TEXT },
+    attachmentId: { type: mongoose.Schema.Types.ObjectId, ref: 'Attachment', default: null },
     replyToSeq: { type: Number, default: null },
   },
   { timestamps: true }

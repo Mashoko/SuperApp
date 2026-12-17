@@ -2,7 +2,10 @@ const mongoose = require('mongoose');
 const AppUser = require('../models/app_user.model');
 const Conversation = require('./models/conversation.model');
 const Message = require('./models/message.model');
+const Attachment = require('./models/attachment.model');
 const hub = require('./hub');
+const storage = require('./storage');
+const media = require('./media');
 const { canonicalUsername } = require('../lib/phone');
 
 class MessagingError extends Error {
@@ -28,7 +31,25 @@ const publicUser = (u) => ({
   lastSeenAt: u.lastSeenAt || null,
 });
 
-const messageDto = (m) => ({
+// File details for members of the conversation, with a fresh signed URL.
+const attachmentDto = (a) => {
+  if (!a) return null;
+  const { url, expiresAt } = storage.signedPath(a._id);
+  return {
+    id: String(a._id),
+    kind: a.kind,
+    mime: a.mime,
+    size: a.size,
+    name: a.name || null,
+    width: a.width ?? null,
+    height: a.height ?? null,
+    durationMs: a.durationMs ?? null,
+    url,
+    urlExpiresAt: expiresAt,
+  };
+};
+
+const messageDto = (m, attachment = null) => ({
   id: String(m._id),
   conversationId: String(m.conversationId),
   seq: m.seq,
@@ -37,8 +58,19 @@ const messageDto = (m) => ({
   type: m.type,
   text: m.text ?? null,
   replyToSeq: m.replyToSeq ?? null,
+  attachment: attachmentDto(attachment),
   createdAt: m.createdAt,
 });
+
+// messageDto for a list, loading the attachments in one query.
+const messageDtos = async (messages) => {
+  const ids = messages.map((m) => m.attachmentId).filter(Boolean);
+  const byId = new Map();
+  if (ids.length) {
+    for (const a of await Attachment.find({ _id: { $in: ids } })) byId.set(String(a._id), a);
+  }
+  return messages.map((m) => messageDto(m, m.attachmentId ? byId.get(String(m.attachmentId)) : null));
+};
 
 const memberOf = (conv, userId) => conv.members.find((m) => String(m.userId) === String(userId));
 
@@ -154,22 +186,42 @@ const getMessages = async (userId, conversationId, { before, after, limit } = {}
     if (b !== null) filter.seq = { $lt: b };
     messages = (await Message.find(filter).sort({ seq: -1 }).limit(n)).reverse();
   }
-  return { messages: messages.map(messageDto), hasMore: messages.length === n };
+  return { messages: await messageDtos(messages), hasMore: messages.length === n };
 };
 
-const previewOf = (text) => (text.length > 120 ? `${text.slice(0, 119)}…` : text);
+const clip = (text) => (text.length > 120 ? `${text.slice(0, 119)}…` : text);
+const MEDIA_LABEL = { image: 'Photo', video: 'Video', voice: 'Voice message' };
 
-// Stores a text message and sends it to every member's open sockets.
-// Idempotent on (sender, clientId). Returns { message, created }.
-const sendMessage = async (userId, conversationId, { clientId, text, replyToSeq } = {}) => {
+// Conversation-list preview: the text, or a label for a file with its caption.
+const previewOf = (type, text, attachment) => {
+  const caption = text && text.trim() ? text.trim() : '';
+  if (type === 'text') return clip(caption);
+  if (type === 'file') return clip(caption ? `${attachment?.name || 'File'}: ${caption}` : attachment?.name || 'File');
+  return clip(caption ? `${MEDIA_LABEL[type]}: ${caption}` : MEDIA_LABEL[type]);
+};
+
+const MESSAGE_TYPES = ['text', 'image', 'video', 'voice', 'file'];
+
+// Stores a message (text, or a file with an optional caption) and sends it to
+// every member's open sockets. Idempotent on (sender, clientId).
+// Returns { message, created }.
+const sendMessage = async (userId, conversationId, { clientId, text, replyToSeq, type = 'text', attachmentId } = {}) => {
   if (typeof clientId !== 'string' || !CLIENT_ID.test(clientId)) {
     throw new MessagingError(400, 'Invalid clientId.', 'BAD_INPUT');
   }
-  if (typeof text !== 'string' || !text.trim()) {
+  if (!MESSAGE_TYPES.includes(type)) throw new MessagingError(400, 'Unknown message type.', 'BAD_INPUT');
+  if (text !== undefined && text !== null && typeof text !== 'string') {
+    throw new MessagingError(400, 'Message text must be text.', 'BAD_INPUT');
+  }
+  const body = typeof text === 'string' ? text : '';
+  if (type === 'text' && !body.trim()) {
     throw new MessagingError(400, 'Message text is required.', 'BAD_INPUT');
   }
-  if (text.length > Message.MAX_TEXT) {
+  if (body.length > Message.MAX_TEXT) {
     throw new MessagingError(400, `Messages can be at most ${Message.MAX_TEXT} characters.`, 'TOO_LONG');
+  }
+  if (type !== 'text' && !isId(attachmentId)) {
+    throw new MessagingError(400, 'attachmentId is required for files.', 'BAD_INPUT');
   }
   const reply = parseSeq(replyToSeq);
   const conv = await loadForMember(userId, conversationId);
@@ -179,10 +231,29 @@ const sendMessage = async (userId, conversationId, { clientId, text, replyToSeq 
     if (String(existing.conversationId) !== String(conv._id)) {
       throw new MessagingError(409, 'clientId already used.', 'CLIENT_ID_REUSED');
     }
-    return { message: messageDto(existing), created: false };
+    const [dto] = await messageDtos([existing]);
+    return { message: dto, created: false };
   }
   if (reply !== null && (reply < 1 || reply > conv.lastSeq)) {
     throw new MessagingError(400, 'The message being replied to does not exist.', 'BAD_INPUT');
+  }
+
+  // The file must be the sender's own upload to this conversation, of the
+  // matching kind, and not already used by another message.
+  let attachment = null;
+  if (type !== 'text') {
+    attachment = await Attachment.findOneAndUpdate(
+      {
+        _id: attachmentId,
+        uploaderId: userId,
+        conversationId: conv._id,
+        kind: type,
+        $or: [{ claimedBy: null }, { claimedBy: clientId }],
+      },
+      { $set: { claimedBy: clientId } },
+      { new: true }
+    );
+    if (!attachment) throw new MessagingError(400, 'That file cannot be sent in this chat.', 'BAD_ATTACHMENT');
   }
 
   const now = new Date();
@@ -202,16 +273,17 @@ const sendMessage = async (userId, conversationId, { clientId, text, replyToSeq 
       seq,
       senderId: userId,
       clientId,
-      type: 'text',
-      text,
+      type,
+      text: body.trim() ? body : null,
       replyToSeq: reply,
+      attachmentId: attachment ? attachment._id : null,
     });
   } catch (err) {
     // A concurrent retry of the same send won the race. The seq allocated here
     // is left unused; clients sync by "seq greater than", so a gap is harmless.
     if (err.code === 11000) {
       const winner = await Message.findOne({ senderId: userId, clientId });
-      if (winner) return { message: messageDto(winner), created: false };
+      if (winner) return { message: (await messageDtos([winner]))[0], created: false };
     }
     throw err;
   }
@@ -222,7 +294,7 @@ const sendMessage = async (userId, conversationId, { clientId, text, replyToSeq 
     { _id: conv._id, $or: [{ 'lastMessage.seq': { $lt: seq } }, { lastMessage: null }] },
     {
       $set: {
-        lastMessage: { seq, senderId: userId, type: 'text', preview: previewOf(text), at: now },
+        lastMessage: { seq, senderId: userId, type, preview: previewOf(type, body, attachment), at: now },
         lastActivityAt: now,
       },
     }
@@ -235,7 +307,7 @@ const sendMessage = async (userId, conversationId, { clientId, text, replyToSeq 
   // Archived chats come back when a new message arrives.
   await Conversation.updateOne({ _id: conv._id }, { $set: { 'members.$[].archived': false } });
 
-  const dto = messageDto(msg);
+  const dto = messageDto(msg, attachment);
   hub.emitToUsers(conv.members.map((m) => m.userId), { type: 'message', message: dto });
   return { message: dto, created: true };
 };
@@ -265,6 +337,51 @@ const markReceipt = async (userId, conversationId, kind, seq) => {
   };
   hub.emitToUsers(updated.members.map((m) => m.userId), event);
   return event;
+};
+
+// Checks an uploaded file (already on disk at tmpPath), strips its metadata
+// and stores it for this conversation. Removes tmpPath in every case.
+const createAttachment = async (userId, conversationId, kind, tmpPath, originalName) => {
+  const fs = require('fs');
+  try {
+    const conv = await loadForMember(userId, conversationId);
+    let info;
+    try {
+      info = media.prepare(kind, tmpPath, originalName);
+    } catch (err) {
+      if (err instanceof media.MediaError) throw new MessagingError(err.status, err.message, err.code);
+      throw err;
+    }
+    const storageKey = storage.store(tmpPath);
+    const a = await Attachment.create({
+      conversationId: conv._id,
+      uploaderId: userId,
+      kind,
+      mime: info.mime,
+      size: info.size,
+      name: kind === 'file' ? media.safeName(originalName) : null,
+      width: info.width,
+      height: info.height,
+      durationMs: info.durationMs,
+      storageKey,
+    });
+    return attachmentDto(a);
+  } finally {
+    fs.rm(tmpPath, { force: true }, () => {});
+  }
+};
+
+// A fresh signed URL, for members of the file's conversation only.
+const attachmentUrl = async (userId, attachmentId) => {
+  if (!isId(attachmentId)) throw new MessagingError(404, 'File not found.', 'NOT_FOUND');
+  const a = await Attachment.findById(attachmentId);
+  if (!a) throw new MessagingError(404, 'File not found.', 'NOT_FOUND');
+  try {
+    await loadForMember(userId, String(a.conversationId));
+  } catch {
+    throw new MessagingError(404, 'File not found.', 'NOT_FOUND');
+  }
+  return attachmentDto(a);
 };
 
 // Which of these phone numbers belong to app users. Used to show "on the app"
@@ -310,4 +427,6 @@ module.exports = {
   matchContacts,
   contactIdsOf,
   loadForMember,
+  createAttachment,
+  attachmentUrl,
 };

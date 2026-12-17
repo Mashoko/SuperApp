@@ -21,7 +21,14 @@ const broadcastPresence = async (userId, online, lastSeenAt = null) => {
 
 const handlers = {
   async send(ws, msg) {
-    const { message } = await service.sendMessage(ws.userId, msg.conversationId, msg);
+    // "type" is the event name here, so the message's own type is messageType.
+    const { message } = await service.sendMessage(ws.userId, msg.conversationId, {
+      clientId: msg.clientId,
+      text: msg.text,
+      replyToSeq: msg.replyToSeq,
+      type: msg.messageType ?? 'text',
+      attachmentId: msg.attachmentId,
+    });
     // The ack lets the device match its pending message by clientId.
     hub.send(ws, { type: 'ack', clientId: message.clientId, message });
   },

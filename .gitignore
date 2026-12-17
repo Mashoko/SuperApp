@@ -47,5 +47,6 @@ node_modules/
 backend/.env
 backend/uploads/
 backend/kyc_storage/
+backend/messaging_storage/
 
 .superpowers/
