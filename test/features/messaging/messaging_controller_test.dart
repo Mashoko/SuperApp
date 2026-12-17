@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mvvm_sip_demo/features/messaging/data/messaging_api.dart';
@@ -11,6 +10,7 @@ import 'package:mvvm_sip_demo/features/messaging/data/messaging_models.dart';
 import 'package:mvvm_sip_demo/features/messaging/data/messaging_socket.dart';
 import 'package:mvvm_sip_demo/features/messaging/presentation/messaging_controller.dart';
 import 'package:mvvm_sip_demo/features/messaging/presentation/views/conversation_view.dart';
+import 'package:mvvm_sip_demo/features/messaging/presentation/views/new_chat_view.dart';
 
 const me = 'aaaaaaaaaaaaaaaaaaaaaaaa';
 const peer = 'bbbbbbbbbbbbbbbbbbbbbbbb';
@@ -182,6 +182,15 @@ class FakeApi implements MessagingApi {
     downloads.add(path);
     await dest.parent.create(recursive: true);
     await dest.writeAsString('file-bytes');
+  }
+
+  String? renamedTo;
+
+  @override
+  Future<ChatConversation> renameGroup(String conversationId, String title) async {
+    renamedTo = title;
+    final c = convs.firstWhere((x) => x.id == conversationId);
+    return ChatConversation.fromJson({...c.toJson(), 'title': title});
   }
 
   @override
@@ -810,6 +819,233 @@ void main() {
       final field = tester.widget<TextField>(find.byType(TextField));
       expect(field.controller!.text, 'Invoice sent to your emial');
       expect(field.focusNode!.hasFocus, isTrue);
+    });
+  });
+
+  group('groups', () {
+    const third = 'eeeeeeeeeeeeeeeeeeeeeeee';
+    ChatConversation groupConv({int lastSeq = 1}) => ChatConversation.fromJson({
+          'id': convId,
+          'type': 'group',
+          'title': 'Team',
+          'myRole': 'admin',
+          'members': [
+            {'id': me, 'phone': '+263770000001', 'role': 'admin', 'deliveredSeq': lastSeq, 'readSeq': lastSeq},
+            {'id': peer, 'phone': '+263770000002', 'displayName': 'Tendai', 'deliveredSeq': 0, 'readSeq': 0},
+            {'id': third, 'phone': '+263770000003', 'displayName': 'Rudo', 'deliveredSeq': 0, 'readSeq': 0},
+          ],
+          'lastSeq': lastSeq,
+          'readSeq': lastSeq,
+          'lastActivityAt': DateTime(2026, 12, 17).toUtc().toIso8601String(),
+        });
+
+    test('ticks turn read only when every other member has read', () async {
+      api.convs = [groupConv()];
+      await ctrl.start();
+      await settle();
+      final m = msg(1, me, 'hello team');
+      expect(deliveryStateOf(m, ctrl.conversation(convId)), DeliveryState.sent);
+      await socket.emit({'type': 'receipt', 'conversationId': convId, 'userId': peer, 'deliveredSeq': 1, 'readSeq': 1});
+      expect(deliveryStateOf(m, ctrl.conversation(convId)), DeliveryState.sent, reason: 'Rudo has not got it yet');
+      await socket.emit({'type': 'receipt', 'conversationId': convId, 'userId': third, 'deliveredSeq': 1, 'readSeq': 0});
+      expect(deliveryStateOf(m, ctrl.conversation(convId)), DeliveryState.delivered);
+      await socket.emit({'type': 'receipt', 'conversationId': convId, 'userId': third, 'deliveredSeq': 1, 'readSeq': 1});
+      expect(deliveryStateOf(m, ctrl.conversation(convId)), DeliveryState.read);
+      expect(ctrl.conversation(convId)!.member(peer)!.readSeq, 1);
+    });
+
+    test('typing names who is typing; group events read with names', () async {
+      api.convs = [groupConv()];
+      await ctrl.start();
+      await settle();
+      await socket.emit({'type': 'typing', 'conversationId': convId, 'userId': peer, 'typing': true, 'ttlMs': 6000});
+      expect(ctrl.typingLine(convId), 'Tendai is typing…');
+      await socket.emit({'type': 'typing', 'conversationId': convId, 'userId': third, 'typing': true, 'ttlMs': 6000});
+      expect(ctrl.typingLine(convId), '2 people are typing…');
+      final event = ChatMessage.fromJson({
+        ...msg(2, me, '').toJson(),
+        'type': 'system',
+        'system': {'action': 'added', 'actorId': me, 'targetIds': [third]},
+      });
+      await socket.emit({'type': 'message', 'message': event.toJson()});
+      expect(ctrl.conversation(convId)!.lastMessage!.preview, 'You added Rudo');
+      expect(event.hasMedia, isFalse);
+    });
+
+    test('a removed member keeps the messages on this phone, read-only, until they delete the chat', () async {
+      api.convs = [groupConv(lastSeq: 2)];
+      api.server[convId] = [msg(1, peer, 'plan for Friday'), msg(2, third, 'agreed')];
+      await ctrl.start();
+      await settle();
+      await ctrl.openConversation(convId);
+      await socket.emit({'type': 'removed', 'conversationId': convId});
+      expect(ctrl.conversation(convId)!.left, isTrue);
+      expect(ctrl.messagesFor(convId), hasLength(2));
+
+      // The server no longer lists it; a refresh keeps it here.
+      api.convs = [];
+      await ctrl.refreshConversations();
+      expect(ctrl.conversation(convId)?.left, isTrue);
+
+      // After a restart too.
+      await ctrl.stop();
+      ctrl = build();
+      await ctrl.start();
+      await settle();
+      expect(ctrl.conversation(convId)?.left, isTrue);
+      await ctrl.openConversation(convId);
+      expect(ctrl.messagesFor(convId).map((m) => m.text), ['plan for Friday', 'agreed']);
+
+      await ctrl.deleteLeftChat(convId);
+      expect(ctrl.conversation(convId), isNull);
+      expect(ctrl.messagesFor(convId), isEmpty);
+    });
+
+    Future<void> pumpGroup(WidgetTester tester) async {
+      api.convs = [groupConv(lastSeq: 5)];
+      api.server[convId] = [
+        msg(1, peer, 'Morning all'),
+        msg(2, peer, 'Stock count at 10'),
+        ChatMessage.fromJson({
+          ...msg(3, me, '').toJson(),
+          'type': 'system',
+          'system': {'action': 'added', 'actorId': me, 'targetIds': [third]},
+        }),
+        msg(4, third, 'Thanks for adding me'),
+        msg(5, me, 'Welcome Rudo'),
+      ];
+      socket.goOnline();
+      await tester.runAsync(() async {
+        await ctrl.start();
+        await settle();
+        await ctrl.openConversation(convId);
+        await socket.emit({'type': 'receipt', 'conversationId': convId, 'userId': peer, 'deliveredSeq': 5, 'readSeq': 5});
+        await socket.emit({'type': 'receipt', 'conversationId': convId, 'userId': third, 'deliveredSeq': 5, 'readSeq': 0});
+      });
+      await tester.pumpWidget(MaterialApp(home: ConversationView(conversationId: convId, controller: ctrl)));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      for (var i = 0; i < 12; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+    }
+
+    testWidgets('a group chat shows members, sender names once per run, and events as lines', (tester) async {
+      await pumpGroup(tester);
+      expect(find.text('Team'), findsOneWidget);
+      expect(find.text('You, Rudo, Tendai'), findsOneWidget);
+      expect(find.byTooltip('Voice call'), findsNothing, reason: 'no group calls');
+      expect(find.text('Tendai'), findsOneWidget, reason: 'two messages in a row, one name');
+      expect(find.text('Rudo'), findsOneWidget);
+      expect(find.text('You added Rudo'), findsOneWidget);
+    });
+
+    testWidgets('Info on my message lists who read it and who only has it', (tester) async {
+      await pumpGroup(tester);
+      await tester.longPress(find.text('Welcome Rudo'));
+      for (var i = 0; i < 12; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      await tester.tap(find.text('Info'));
+      for (var i = 0; i < 12; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(find.text('Read by (1)'), findsOneWidget);
+      expect(find.text('Delivered to (1)'), findsOneWidget);
+      expect(find.text('Waiting (0)'), findsOneWidget);
+      expect(find.text('Tendai'), findsNWidgets(2), reason: 'in the chat and under Read by');
+    });
+
+    testWidgets('after being removed the chat is read-only and offers to delete it', (tester) async {
+      await pumpGroup(tester);
+      await tester.runAsync(() => socket.emit({'type': 'removed', 'conversationId': convId}));
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(find.text('You are no longer in this group'), findsOneWidget);
+      expect(find.text('Delete chat'), findsOneWidget);
+      expect(find.byType(TextField), findsNothing);
+      expect(find.text('Morning all'), findsOneWidget, reason: 'messages stay readable');
+      await tester.longPress(find.text('Morning all'));
+      for (var i = 0; i < 12; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(find.text('Copy text'), findsOneWidget);
+      expect(find.text('Reply'), findsNothing);
+      expect(find.text('Forward'), findsNothing);
+    });
+
+    testWidgets('renaming from group info saves the name and closes the dialog cleanly', (tester) async {
+      await pumpGroup(tester);
+      await tester.tap(find.text('Team'));
+      for (var i = 0; i < 12; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(find.text('Group info'), findsOneWidget);
+      await tester.tap(find.byTooltip('Rename group'));
+      for (var i = 0; i < 12; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      await tester.enterText(find.byType(TextField), 'December stock count');
+      await tester.tap(find.text('Save'));
+      // Run the dialog's close animation through; a disposed controller fails here.
+      for (var i = 0; i < 20; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+      expect(tester.takeException(), isNull);
+      expect(api.renamedTo, 'December stock count');
+    });
+
+    test("a group event from the server's chat list is worded for this phone", () {
+      final c = ChatConversation.fromJson({
+        ...groupConv().toJson(),
+        'lastMessage': {
+          'seq': 2,
+          'senderId': me,
+          'type': 'system',
+          'preview': '+263770000001 added +263770000003',
+          'at': DateTime(2026, 12, 17).toUtc().toIso8601String(),
+          'system': {'action': 'added', 'actorId': me, 'targetIds': [third]},
+        },
+      });
+      expect(c.lastMessage!.textFor(c, me), 'You added Rudo');
+      expect(c.lastMessage!.textFor(c, peer), '+263770000001 added Rudo', reason: 'no saved name, so the number');
+      // Survives the cache round trip.
+      final cached = ChatConversation.fromJson(c.toJson());
+      expect(cached.lastMessage!.textFor(cached, me), 'You added Rudo');
+    });
+
+    testWidgets('adding members: typed numbers are added, people already in the group are refused', (tester) async {
+      await tester.pumpWidget(MaterialApp(
+        home: NewChatView(controller: ctrl, pickMany: true, title: 'Add members', excludePhones: const {'+263770000099'}),
+      ));
+      await tester.pump();
+      await tester.enterText(find.byType(TextField), '0770000099');
+      await tester.pump();
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pump();
+      expect(find.text('Already in this group.'), findsOneWidget);
+      expect(find.byType(InputChip), findsNothing);
+
+      await tester.enterText(find.byType(TextField), '0770000088');
+      await tester.pump();
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pump();
+      expect(find.widgetWithText(InputChip, '+263770000088'), findsOneWidget);
+      expect(find.text('Already in this group.'), findsNothing);
+    });
+
+    test('being added back makes the group active again', () async {
+      api.convs = [groupConv()];
+      await ctrl.start();
+      await settle();
+      await socket.emit({'type': 'removed', 'conversationId': convId});
+      api.convs = [];
+      await ctrl.refreshConversations();
+      expect(ctrl.conversation(convId)!.left, isTrue);
+      api.convs = [groupConv()];
+      await ctrl.refreshConversations();
+      expect(ctrl.conversation(convId)!.left, isFalse, reason: 'the server lists it again');
     });
   });
 }

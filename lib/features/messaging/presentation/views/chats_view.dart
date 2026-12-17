@@ -75,8 +75,11 @@ class _ChatsViewState extends State<ChatsView> {
         final remote = await _ctrl.searchServer(q);
         if (!mounted || token != _searchToken) return;
         final seen = {for (final m in _found) '${m.conversationId}:${m.seq}'};
-        final merged = [..._found, for (final m in remote) if (seen.add('${m.conversationId}:${m.seq}')) m]
-          ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+        final merged = [
+          ..._found,
+          for (final m in remote)
+            if (seen.add('${m.conversationId}:${m.seq}')) m
+        ]..sort((a, b) => b.createdAt.compareTo(a.createdAt));
         setState(() => _found = merged);
       } catch (_) {
         // Offline: the matches on this phone stay.
@@ -156,23 +159,38 @@ class _ChatsViewState extends State<ChatsView> {
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: c.text)),
             ),
-            if (!conv.archived)
-              conv.pinned
-                  ? tile(Icons.push_pin_outlined, 'Unpin', () => _ctrl.setPinned(conv.id, false))
-                  : tile(Icons.push_pin_outlined, 'Pin to top', () => _ctrl.setPinned(conv.id, true)),
-            if (conv.muted)
-              tile(Icons.volume_up_outlined, 'Unmute', () => _ctrl.setMuted(conv.id))
+            // A group this user left: the server keeps no settings for them.
+            if (conv.left)
+              ListTile(
+                leading: Icon(Icons.delete_outline, color: c.error),
+                title: Text('Delete chat', style: TextStyle(color: c.error)),
+                minTileHeight: 52,
+                onTap: () {
+                  Navigator.pop(context);
+                  _ctrl.deleteLeftChat(conv.id);
+                },
+              )
             else ...[
-              tile(Icons.volume_off_outlined, 'Mute for 8 hours', () => _ctrl.setMuted(conv.id, duration: const Duration(hours: 8))),
-              tile(Icons.volume_off_outlined, 'Mute for 1 week', () => _ctrl.setMuted(conv.id, duration: const Duration(days: 7))),
-              tile(Icons.volume_off_outlined, 'Mute always', () => _ctrl.setMuted(conv.id, forever: true)),
+              if (!conv.archived)
+                conv.pinned
+                    ? tile(Icons.push_pin_outlined, 'Unpin', () => _ctrl.setPinned(conv.id, false))
+                    : tile(Icons.push_pin_outlined, 'Pin to top', () => _ctrl.setPinned(conv.id, true)),
+              if (conv.muted)
+                tile(Icons.volume_up_outlined, 'Unmute', () => _ctrl.setMuted(conv.id))
+              else ...[
+                tile(Icons.volume_off_outlined, 'Mute for 8 hours',
+                    () => _ctrl.setMuted(conv.id, duration: const Duration(hours: 8))),
+                tile(Icons.volume_off_outlined, 'Mute for 1 week',
+                    () => _ctrl.setMuted(conv.id, duration: const Duration(days: 7))),
+                tile(Icons.volume_off_outlined, 'Mute always', () => _ctrl.setMuted(conv.id, forever: true)),
+              ],
+              conv.archived
+                  ? tile(Icons.unarchive_outlined, 'Unarchive', () => _ctrl.setArchived(conv.id, false))
+                  : tile(Icons.archive_outlined, 'Archive', () async {
+                      if (conv.pinned) await _ctrl.setPinned(conv.id, false);
+                      await _ctrl.setArchived(conv.id, true);
+                    }),
             ],
-            conv.archived
-                ? tile(Icons.unarchive_outlined, 'Unarchive', () => _ctrl.setArchived(conv.id, false))
-                : tile(Icons.archive_outlined, 'Archive', () async {
-                    if (conv.pinned) await _ctrl.setPinned(conv.id, false);
-                    await _ctrl.setArchived(conv.id, true);
-                  }),
             const SizedBox(height: 8),
           ],
         ),
@@ -239,39 +257,44 @@ class _ChatsViewState extends State<ChatsView> {
                     fillColor: c.surface,
                     contentPadding: const EdgeInsets.symmetric(vertical: 12),
                     border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide(color: c.border)),
-                    enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide(color: c.border)),
-                    focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide(color: c.brand)),
+                    enabledBorder:
+                        OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide(color: c.border)),
+                    focusedBorder:
+                        OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide(color: c.brand)),
                   ),
                 ),
               ),
               if (!widget.archived)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
-                child: Row(
-                  children: [
-                    _FilterChip(label: 'All', selected: _filter == _Filter.all, onTap: () => setState(() => _filter = _Filter.all)),
-                    const SizedBox(width: 8),
-                    _FilterChip(
-                      label: _ctrl.totalUnread > 0 ? 'Unread ${_ctrl.totalUnread}' : 'Unread',
-                      selected: _filter == _Filter.unread,
-                      onTap: () => setState(() => _filter = _Filter.unread),
-                    ),
-                  ],
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
+                  child: Row(
+                    children: [
+                      _FilterChip(
+                          label: 'All', selected: _filter == _Filter.all, onTap: () => setState(() => _filter = _Filter.all)),
+                      const SizedBox(width: 8),
+                      _FilterChip(
+                        label: _ctrl.totalUnread > 0 ? 'Unread ${_ctrl.totalUnread}' : 'Unread',
+                        selected: _filter == _Filter.unread,
+                        onTap: () => setState(() => _filter = _Filter.unread),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
               Expanded(child: _body(list)),
             ],
           );
         },
       ),
-      floatingActionButton: widget.archived ? null : FloatingActionButton(
-        tooltip: 'New chat',
-        onPressed: _newChat,
-        backgroundColor: c.brandFill,
-        foregroundColor: c.onBrandFill,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        child: const Icon(Icons.chat_outlined),
-      ),
+      floatingActionButton: widget.archived
+          ? null
+          : FloatingActionButton(
+              tooltip: 'New chat',
+              onPressed: _newChat,
+              backgroundColor: c.brandFill,
+              foregroundColor: c.onBrandFill,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+              child: const Icon(Icons.chat_outlined),
+            ),
     );
   }
 
@@ -312,7 +335,9 @@ class _ChatsViewState extends State<ChatsView> {
       return _CenteredMessage(
         icon: Icons.search_off,
         title: _filter == _Filter.unread && _query.isEmpty ? 'You are all caught up' : 'No matching chats',
-        body: _filter == _Filter.unread && _query.isEmpty ? 'Chats with new messages show up here.' : 'Try a different name or number.',
+        body: _filter == _Filter.unread && _query.isEmpty
+            ? 'Chats with new messages show up here.'
+            : 'Try a different name or number.',
       );
     }
     return RefreshIndicator(
@@ -333,7 +358,7 @@ class _ChatsViewState extends State<ChatsView> {
           return _ConversationRow(
             conversation: list[i],
             myId: _ctrl.myId,
-            typing: _ctrl.isTyping(list[i].id),
+            typing: _ctrl.typingLine(list[i].id),
             onTap: () => _open(list[i]),
             onLongPress: () => _chatOptions(list[i]),
           );
@@ -369,7 +394,7 @@ class _ChatsViewState extends State<ChatsView> {
           _ConversationRow(
             conversation: chat,
             myId: _ctrl.myId,
-            typing: false,
+            typing: null,
             onTap: () => _open(chat),
             onLongPress: () => _chatOptions(chat),
           ),
@@ -458,7 +483,9 @@ class _ConversationRow extends StatelessWidget {
 
   final ChatConversation conversation;
   final String? myId;
-  final bool typing;
+
+  /// "typing…" / "Rudo is typing…" while someone types, else null.
+  final String? typing;
   final VoidCallback onTap;
   final VoidCallback onLongPress;
 
@@ -470,8 +497,14 @@ class _ConversationRow extends StatelessWidget {
     final mine = last != null && last.senderId == myId;
     final unread = conv.unread > 0;
     final deleted = last?.preview == deletedPreview;
+    final typing = this.typing != null;
+    final system = last?.type == 'system';
+    // In groups, other people's messages say who sent them.
+    final sender = conv.isGroup && last != null && !mine && !system && !deleted
+        ? '${conv.nameOf(last.senderId, myId).split(' ').first}: '
+        : '';
     DeliveryState? state;
-    if (mine && !deleted) {
+    if (mine && !deleted && !system) {
       state = last.seq <= conv.peerReadSeq
           ? DeliveryState.read
           : last.seq <= conv.peerDeliveredSeq
@@ -486,7 +519,7 @@ class _ConversationRow extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
         child: Row(
           children: [
-            ChatAvatar(name: conv.title, online: conv.peer?.online ?? false),
+            ChatAvatar(name: conv.title, online: conv.peer?.online ?? false, group: conv.isGroup),
             const SizedBox(width: 16),
             Expanded(
               child: Column(
@@ -527,7 +560,7 @@ class _ConversationRow extends StatelessWidget {
                       ],
                       Expanded(
                         child: Text(
-                          typing ? 'typing…' : (last?.preview ?? 'No messages yet'),
+                          typing ? this.typing! : (last == null ? 'No messages yet' : '$sender${last.textFor(conv, myId)}'),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
@@ -642,7 +675,7 @@ class _MessageResult extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            ChatAvatar(name: chat.title, size: 40),
+            ChatAvatar(name: chat.title, size: 40, group: chat.isGroup),
             const SizedBox(width: 16),
             Expanded(
               child: Column(

@@ -57,6 +57,7 @@ class LastMessage {
     required this.preview,
     required this.at,
     this.type = 'text',
+    this.system,
   });
 
   final int seq;
@@ -65,12 +66,19 @@ class LastMessage {
   final DateTime? at;
   final String type;
 
+  /// Group events: what happened, to word it for this user ("You added Rudo").
+  final ChatSystemEvent? system;
+
+  /// What the chat list shows: group events worded for [myId], else [preview].
+  String textFor(ChatConversation c, String? myId) => system == null ? preview : systemText(system!, c, myId);
+
   factory LastMessage.fromJson(Map<String, dynamic> j) => LastMessage(
         seq: _int(j['seq']),
         senderId: j['senderId'] as String? ?? '',
         preview: j['preview'] as String? ?? '',
         at: _date(j['at']),
         type: j['type'] as String? ?? 'text',
+        system: j['system'] is Map ? ChatSystemEvent.fromJson(Map<String, dynamic>.from(j['system'] as Map)) : null,
       );
 
   Map<String, dynamic> toJson() => {
@@ -79,14 +87,16 @@ class LastMessage {
         'preview': preview,
         'at': at?.toUtc().toIso8601String(),
         'type': type,
+        if (system != null) 'system': system!.toJson(),
       };
 }
 
 const deletedPreview = 'This message was deleted';
 
 /// The chat-list preview for a message, matching the server's wording.
-String previewFor(ChatMessage m) {
+String previewFor(ChatMessage m, {ChatConversation? conversation, String? myId}) {
   if (m.deleted) return deletedPreview;
+  if (m.system != null) return systemText(m.system!, conversation, myId);
   final caption = m.text.trim();
   String clip(String s) => s.length > 120 ? '${s.substring(0, 119)}…' : s;
   switch (m.type) {
@@ -116,6 +126,36 @@ String formatDuration(int? ms) {
   return '${s ~/ 60}:${(s % 60).toString().padLeft(2, '0')}';
 }
 
+/// Someone in a group, with how far their phones have received and read.
+class ChatMember {
+  const ChatMember({required this.user, this.role = 'member', this.deliveredSeq = 0, this.readSeq = 0});
+
+  final ChatUser user;
+
+  /// admin or member.
+  final String role;
+  final int deliveredSeq;
+  final int readSeq;
+
+  bool get isAdmin => role == 'admin';
+
+  ChatMember copyWith({ChatUser? user, int? deliveredSeq, int? readSeq}) => ChatMember(
+        user: user ?? this.user,
+        role: role,
+        deliveredSeq: deliveredSeq ?? this.deliveredSeq,
+        readSeq: readSeq ?? this.readSeq,
+      );
+
+  factory ChatMember.fromJson(Map<String, dynamic> j) => ChatMember(
+        user: ChatUser.fromJson(j),
+        role: j['role'] as String? ?? 'member',
+        deliveredSeq: _int(j['deliveredSeq']),
+        readSeq: _int(j['readSeq']),
+      );
+
+  Map<String, dynamic> toJson() => {...user.toJson(), 'role': role, 'deliveredSeq': deliveredSeq, 'readSeq': readSeq};
+}
+
 class ChatConversation {
   const ChatConversation({
     required this.id,
@@ -131,10 +171,42 @@ class ChatConversation {
     this.archived = false,
     this.pinnedAt,
     this.mutedUntil,
+    this.type = 'direct',
+    this.groupTitle,
+    this.members = const [],
+    this.myRole,
+    this.left = false,
   });
 
   final String id;
+
+  /// direct or group.
+  final String type;
+
+  /// The other person in a direct chat; null in a group.
   final ChatUser? peer;
+  final String? groupTitle;
+
+  /// Groups only: everyone in the group, this user included.
+  final List<ChatMember> members;
+
+  /// Groups only: admin or member.
+  final String? myRole;
+
+  /// Groups only, kept on this phone: this user was removed or left. The
+  /// messages already here stay readable; nothing new arrives.
+  final bool left;
+
+  final int lastSeq;
+  final LastMessage? lastMessage;
+  final int unread;
+  final int readSeq;
+
+  /// Direct chats: the other person's receipts. Groups: the lowest of the
+  /// other members', so ticks mean "everyone".
+  final int peerDeliveredSeq;
+  final int peerReadSeq;
+  final DateTime? lastActivityAt;
 
   /// Server change counter for edits, deletes and reactions in this chat.
   final int lastRev;
@@ -144,20 +216,30 @@ class ChatConversation {
   final DateTime? pinnedAt;
   final DateTime? mutedUntil;
 
+  bool get isGroup => type == 'group';
+  bool get isAdmin => myRole == 'admin';
   bool get pinned => pinnedAt != null;
   bool get muted => mutedUntil != null && mutedUntil!.isAfter(DateTime.now());
 
   /// Muted with no end ("Always").
   bool get mutedForever => mutedUntil != null && mutedUntil!.year >= 9999;
-  final int lastSeq;
-  final LastMessage? lastMessage;
-  final int unread;
-  final int readSeq;
-  final int peerDeliveredSeq;
-  final int peerReadSeq;
-  final DateTime? lastActivityAt;
 
-  String get title => peer?.name ?? 'Chat';
+  String get title => isGroup ? (groupTitle ?? 'Group') : (peer?.name ?? 'Chat');
+
+  ChatMember? member(String? userId) {
+    for (final m in members) {
+      if (m.user.id == userId) return m;
+    }
+    return null;
+  }
+
+  /// A group member's name, "You" for [myId], or "Someone" for a person who is
+  /// no longer in the group.
+  String nameOf(String? userId, String? myId) {
+    if (userId != null && userId == myId) return 'You';
+    if (!isGroup && peer?.id == userId) return peer!.name;
+    return member(userId)?.user.name ?? 'Someone';
+  }
 
   ChatConversation copyWith({
     ChatUser? peer,
@@ -170,6 +252,8 @@ class ChatConversation {
     DateTime? lastActivityAt,
     int? lastRev,
     bool? archived,
+    List<ChatMember>? members,
+    bool? left,
   }) =>
       ChatConversation(
         id: id,
@@ -185,12 +269,18 @@ class ChatConversation {
         archived: archived ?? this.archived,
         pinnedAt: pinnedAt,
         mutedUntil: mutedUntil,
+        type: type,
+        groupTitle: groupTitle,
+        members: members ?? this.members,
+        myRole: myRole,
+        left: left ?? this.left,
       );
 
-  /// The same chat with this member's settings from [from].
+  /// This chat with [from]'s per-member settings and group details (name,
+  /// members, role), keeping this copy's messages, unread count and receipts.
   ChatConversation withSettingsOf(ChatConversation from) => ChatConversation(
         id: id,
-        peer: peer,
+        peer: from.peer ?? peer,
         lastSeq: lastSeq,
         lastMessage: lastMessage,
         unread: unread,
@@ -202,11 +292,23 @@ class ChatConversation {
         archived: from.archived,
         pinnedAt: from.pinnedAt,
         mutedUntil: from.mutedUntil,
+        type: from.type,
+        groupTitle: from.groupTitle,
+        members: from.members,
+        myRole: from.myRole,
+        left: from.left,
       );
 
   factory ChatConversation.fromJson(Map<String, dynamic> j) => ChatConversation(
         id: j['id'] as String,
+        type: j['type'] as String? ?? 'direct',
         peer: j['peer'] is Map ? ChatUser.fromJson(Map<String, dynamic>.from(j['peer'] as Map)) : null,
+        groupTitle: j['title'] as String?,
+        members: j['members'] is List
+            ? (j['members'] as List).whereType<Map>().map((m) => ChatMember.fromJson(Map<String, dynamic>.from(m))).toList()
+            : const [],
+        myRole: j['myRole'] as String?,
+        left: j['left'] == true,
         lastSeq: _int(j['lastSeq']),
         lastMessage: j['lastMessage'] is Map
             ? LastMessage.fromJson(Map<String, dynamic>.from(j['lastMessage'] as Map))
@@ -224,7 +326,12 @@ class ChatConversation {
 
   Map<String, dynamic> toJson() => {
         'id': id,
+        'type': type,
         'peer': peer?.toJson(),
+        if (groupTitle != null) 'title': groupTitle,
+        if (members.isNotEmpty) 'members': [for (final m in members) m.toJson()],
+        if (myRole != null) 'myRole': myRole,
+        if (left) 'left': true,
         'lastRev': lastRev,
         'archived': archived,
         'pinnedAt': pinnedAt?.toUtc().toIso8601String(),
@@ -306,6 +413,43 @@ class ChatAttachment {
       };
 }
 
+/// A group event shown as a line in the chat: who did what to whom.
+class ChatSystemEvent {
+  const ChatSystemEvent({required this.action, this.actorId, this.targetIds = const [], this.title});
+
+  /// created, added, removed, left, renamed, promoted or demoted.
+  final String action;
+  final String? actorId;
+  final List<String> targetIds;
+  final String? title;
+
+  factory ChatSystemEvent.fromJson(Map<String, dynamic> j) => ChatSystemEvent(
+        action: j['action'] as String? ?? '',
+        actorId: j['actorId'] as String?,
+        targetIds: j['targetIds'] is List ? (j['targetIds'] as List).whereType<String>().toList() : const [],
+        title: j['title'] as String?,
+      );
+
+  Map<String, dynamic> toJson() => {'action': action, 'actorId': actorId, 'targetIds': targetIds, 'title': title};
+}
+
+/// The words for a group event, with names from [c] ("You" for [myId]).
+String systemText(ChatSystemEvent e, ChatConversation? c, String? myId) {
+  String name(String? id) => c?.nameOf(id, myId) ?? (id == myId ? 'You' : 'Someone');
+  final actor = name(e.actorId);
+  final targets = e.targetIds.map((id) => id == myId ? 'you' : name(id)).join(', ');
+  return switch (e.action) {
+    'created' => '$actor created the group "${e.title ?? ''}"',
+    'added' => '$actor added $targets',
+    'removed' => '$actor removed $targets',
+    'left' => '$actor left',
+    'renamed' => '$actor renamed the group to "${e.title ?? ''}"',
+    'promoted' => '$actor made $targets an admin',
+    'demoted' => '$actor removed $targets as admin',
+    _ => 'Group updated',
+  };
+}
+
 class ChatReaction {
   const ChatReaction({required this.userId, required this.emoji});
 
@@ -344,7 +488,12 @@ class ChatMessage {
     this.deleted = false,
     this.hidden = false,
     this.reactions = const [],
+    this.system,
   });
+
+  /// Group events only (type "system").
+  final ChatSystemEvent? system;
+  bool get isSystem => type == 'system';
 
   /// Server change counter at this message's last change.
   final int rev;
@@ -370,7 +519,7 @@ class ChatMessage {
   final String? localName;
   final int? localDurationMs;
 
-  bool get hasMedia => type != 'text' && !deleted;
+  bool get hasMedia => type != 'text' && type != 'system' && !deleted;
 
   /// Server id; null until the server has stored the message.
   final String? id;
@@ -425,6 +574,7 @@ class ChatMessage {
         editedAt: _date(j['editedAt']),
         deleted: j['deleted'] == true,
         hidden: j['hidden'] == true,
+        system: j['system'] is Map ? ChatSystemEvent.fromJson(Map<String, dynamic>.from(j['system'] as Map)) : null,
         reactions: j['reactions'] is List
             ? (j['reactions'] as List).whereType<Map>().map((r) => ChatReaction.fromJson(Map<String, dynamic>.from(r))).toList()
             : const [],
@@ -464,6 +614,7 @@ class ChatMessage {
         if (deleted) 'deleted': true,
         if (hidden) 'hidden': true,
         if (reactions.isNotEmpty) 'reactions': [for (final r in reactions) r.toJson()],
+        if (system != null) 'system': system!.toJson(),
       };
 
   /// Reactions grouped by emoji, most used first, with whether [myId] chose it.

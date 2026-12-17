@@ -51,7 +51,7 @@ class MessagingController extends ChangeNotifier with WidgetsBindingObserver {
   final Map<String, int> _revs = {};
   final Set<String> _loadedFromCache = {};
   List<ChatMessage> _outbox = [];
-  final Map<String, DateTime> _typingUntil = {}; // conversationId -> expiry
+  final Map<String, DateTime> _typingUntil = {}; // "conversationId userId" -> expiry
   Timer? _typingTimer;
   Timer? _outboxRetry;
   String? _activeConversationId;
@@ -97,9 +97,25 @@ class MessagingController extends ChangeNotifier with WidgetsBindingObserver {
     return _hasOlder[conversationId] ?? true;
   }
 
-  bool isTyping(String conversationId) {
-    final until = _typingUntil[conversationId];
-    return until != null && until.isAfter(DateTime.now());
+  bool isTyping(String conversationId) => typingUserIds(conversationId).isNotEmpty;
+
+  /// Who is typing in this chat right now.
+  List<String> typingUserIds(String conversationId) {
+    final now = DateTime.now();
+    return [
+      for (final e in _typingUntil.entries)
+        if (e.key.startsWith('$conversationId ') && e.value.isAfter(now)) e.key.substring(conversationId.length + 1),
+    ];
+  }
+
+  /// "typing…", "Rudo is typing…", "3 people are typing…", or null.
+  String? typingLine(String conversationId) {
+    final ids = typingUserIds(conversationId);
+    if (ids.isEmpty) return null;
+    final c = conversation(conversationId);
+    if (c == null || !c.isGroup) return 'typing…';
+    if (ids.length == 1) return '${c.nameOf(ids.single, _myId)} is typing…';
+    return '${ids.length} people are typing…';
   }
 
   // ---------------------------------------------------------------- lifecycle
@@ -197,14 +213,22 @@ class MessagingController extends ChangeNotifier with WidgetsBindingObserver {
     notifyListeners();
     try {
       final fresh = await _api.conversations();
+      final ids = {for (final c in fresh) c.id};
       // A live event can land while this request is in flight. Never let the
-      // older server snapshot overwrite newer local state.
-      _conversations = _sorted([for (final c in fresh) _newerOf(conversation(c.id), c)]);
+      // older server snapshot overwrite newer local state. Groups this user
+      // was removed from (or left) stay on the phone, marked as left.
+      _conversations = _sorted([
+        // Listed by the server means this user is a member (again).
+        for (final c in fresh) _newerOf(conversation(c.id), c).copyWith(left: false),
+        for (final c in _conversations)
+          if (c.isGroup && !ids.contains(c.id)) c.left ? c : c.copyWith(left: true),
+      ]);
       _conversationsLoaded = true;
       _conversationsError = null;
       _cache.saveConversations(_conversations);
       // Anything that arrived while this device was away counts as delivered.
       for (final c in _conversations) {
+        if (c.left) continue;
         final stored = _messages[c.id];
         if (stored != null && stored.isNotEmpty) unawaited(_catchUp(c.id).catchError((_) {}));
         _receiptIfNeeded(c, 'delivered');
@@ -632,7 +656,7 @@ class MessagingController extends ChangeNotifier with WidgetsBindingObserver {
   /// Tells the other person everything up to the conversation's last seq has been read.
   void markRead(String conversationId) {
     final c = conversation(conversationId);
-    if (c == null) return;
+    if (c == null || c.left) return;
     if (c.unread > 0 || c.readSeq < c.lastSeq) {
       _upsertConversation(c.copyWith(unread: 0, readSeq: c.lastSeq), notify: true);
       _sendReceipt(conversationId, 'read', c.lastSeq);
@@ -657,6 +681,7 @@ class MessagingController extends ChangeNotifier with WidgetsBindingObserver {
   /// Call on every keystroke with typing=true and when the text is sent or
   /// cleared with typing=false. Sends at most one "typing" every 3 seconds.
   void setTyping(String conversationId, bool typing) {
+    if (conversation(conversationId)?.left ?? false) return;
     final now = DateTime.now();
     if (typing) {
       if (_typingSentAt != null && now.difference(_typingSentAt!) < const Duration(seconds: 3)) return;
@@ -673,10 +698,19 @@ class MessagingController extends ChangeNotifier with WidgetsBindingObserver {
 
   static const editWindow = Duration(minutes: 15);
   static const deleteWindow = Duration(hours: 48);
+
+  /// Matches the server: a group holds at most this many people.
+  static const maxGroupMembers = 256;
   static const maxForward = 5;
   static const maxPinned = 3;
 
+  /// False for a group this user has left or was removed from: the messages
+  /// stay readable, but the server refuses any change.
+  bool canAct(String conversationId) => !(conversation(conversationId)?.left ?? false);
+
   bool canEdit(ChatMessage m) =>
+      canAct(m.conversationId) &&
+      !m.isSystem &&
       m.senderId == _myId &&
       m.seq != null &&
       !m.deleted &&
@@ -684,6 +718,8 @@ class MessagingController extends ChangeNotifier with WidgetsBindingObserver {
       DateTime.now().difference(m.createdAt) < editWindow;
 
   bool canDeleteForEveryone(ChatMessage m) =>
+      canAct(m.conversationId) &&
+      !m.isSystem &&
       m.senderId == _myId && m.seq != null && !m.deleted && DateTime.now().difference(m.createdAt) < deleteWindow;
 
   Future<void> editMessage(String conversationId, int seq, String text) async {
@@ -751,6 +787,61 @@ class MessagingController extends ChangeNotifier with WidgetsBindingObserver {
     _upsertConversation(conversation(conversationId)?.withSettingsOf(fresh) ?? fresh, notify: true);
   }
 
+  // ---- groups
+
+  Future<ChatConversation> createGroup(String title, List<String> phones) async {
+    final conv = await _api.createGroup(title.trim(), phones);
+    _upsertConversation(_newerOf(conversation(conv.id), conv), notify: true);
+    return conv;
+  }
+
+  Future<void> renameGroup(String conversationId, String title) => _group(() => _api.renameGroup(conversationId, title.trim()));
+
+  Future<void> addMembers(String conversationId, List<String> phones) =>
+      _group(() => _api.addMembers(conversationId, phones));
+
+  Future<void> removeMember(String conversationId, String userId) async {
+    final conv = await _api.removeMember(conversationId, userId);
+    if (conv != null) _upsertConversation(_newerOf(conversation(conversationId), conv), notify: true);
+  }
+
+  Future<void> setAdmin(String conversationId, String userId, bool admin) =>
+      _group(() => _api.setRole(conversationId, userId, admin ? 'admin' : 'member'));
+
+  /// Leaves the group. Its messages stay on this phone until the chat is deleted.
+  Future<void> leaveGroup(String conversationId) async {
+    final me = _myId;
+    if (me == null) return;
+    await _api.removeMember(conversationId, me);
+    _markLeft(conversationId);
+  }
+
+  /// Removes a group this user is no longer in from this phone.
+  Future<void> deleteLeftChat(String conversationId) async {
+    final c = conversation(conversationId);
+    if (c == null || !c.left) return;
+    _conversations = _conversations.where((x) => x.id != conversationId).toList();
+    _messages.remove(conversationId);
+    _searchCorpus.remove(conversationId);
+    _revs.remove(conversationId);
+    _cache.saveConversations(_conversations);
+    _cache.saveMessages(conversationId, const []);
+    _cache.saveRevs(_revs);
+    notifyListeners();
+  }
+
+  Future<void> _group(Future<ChatConversation> Function() call) async {
+    final fresh = await call();
+    _upsertConversation(_newerOf(conversation(fresh.id), fresh), notify: true);
+  }
+
+  void _markLeft(String conversationId) {
+    final c = conversation(conversationId);
+    if (c == null || c.left) return;
+    _typingUntil.removeWhere((k, _) => k.startsWith('$conversationId '));
+    _upsertConversation(c.copyWith(left: true), notify: true);
+  }
+
   // ---- search
 
   /// conversationId -> messages to search on this device (held or cached).
@@ -794,7 +885,12 @@ class MessagingController extends ChangeNotifier with WidgetsBindingObserver {
       // Without a connection nobody's presence is known: never show a stale "online".
       _conversations = [
         for (final c in _conversations)
-          c.peer != null && c.peer!.online ? c.copyWith(peer: c.peer!.copyWith(online: false)) : c,
+          if (c.peer != null && c.peer!.online)
+            c.copyWith(peer: c.peer!.copyWith(online: false))
+          else if (c.isGroup && c.members.any((m) => m.user.online))
+            c.copyWith(members: [for (final m in c.members) m.copyWith(user: m.user.copyWith(online: false))])
+          else
+            c,
       ];
       _typingUntil.clear();
     }
@@ -825,7 +921,9 @@ class MessagingController extends ChangeNotifier with WidgetsBindingObserver {
         _onUpdate(ChatMessage.fromJson(Map<String, dynamic>.from(ev['message'] as Map)));
       case 'conversation':
         final fresh = ChatConversation.fromJson(Map<String, dynamic>.from(ev['conversation'] as Map));
-        _upsertConversation(conversation(fresh.id)?.withSettingsOf(fresh) ?? fresh, notify: true);
+        _upsertConversation(_newerOf(conversation(fresh.id), fresh), notify: true);
+      case 'removed':
+        _markLeft(ev['conversationId'] as String? ?? '');
       case 'error':
         final clientId = ev['clientId'];
         if (clientId is String) {
@@ -879,7 +977,14 @@ class MessagingController extends ChangeNotifier with WidgetsBindingObserver {
     if (newer) {
       updated = c.copyWith(
         lastSeq: seq,
-        lastMessage: LastMessage(seq: seq, senderId: m.senderId, preview: previewFor(m), at: m.createdAt, type: m.type),
+        lastMessage: LastMessage(
+          seq: seq,
+          senderId: m.senderId,
+          preview: previewFor(m, conversation: c, myId: _myId),
+          at: m.createdAt,
+          type: m.type,
+          system: m.system,
+        ),
         lastActivityAt: m.createdAt,
         // Sending marks the chat read up to your message, as the server does.
         unread: mine || active ? 0 : c.unread + 1,
@@ -890,7 +995,7 @@ class MessagingController extends ChangeNotifier with WidgetsBindingObserver {
     }
     _upsertConversation(updated);
     if (!mine && newer) {
-      _typingUntil.remove(convId);
+      _typingUntil.remove('$convId ${m.senderId}');
       _sendReceipt(convId, active ? 'read' : 'delivered', seq);
     }
     notifyListeners();
@@ -906,6 +1011,26 @@ class MessagingController extends ChangeNotifier with WidgetsBindingObserver {
       if (read > c.readSeq) {
         _upsertConversation(c.copyWith(readSeq: read, unread: (c.lastSeq - read).clamp(0, 1 << 30)));
       }
+    } else if (c.isGroup) {
+      // Track each member; the ticks show the lowest of everyone else's.
+      final members = [
+        for (final m in c.members)
+          m.user.id == ev['userId']
+              ? m.copyWith(
+                  deliveredSeq: delivered > m.deliveredSeq ? delivered : null,
+                  readSeq: read > m.readSeq ? read : null,
+                )
+              : m,
+      ];
+      final others = members.where((m) => m.user.id != _myId).toList();
+      int lowest(int Function(ChatMember) f) => others.isEmpty ? 0 : others.map(f).reduce((a, b) => a < b ? a : b);
+      final d = lowest((m) => m.deliveredSeq);
+      final r = lowest((m) => m.readSeq);
+      _upsertConversation(c.copyWith(
+        members: members,
+        peerDeliveredSeq: d > c.peerDeliveredSeq ? d : null,
+        peerReadSeq: r > c.peerReadSeq ? r : null,
+      ));
     } else {
       _upsertConversation(c.copyWith(
         peerDeliveredSeq: delivered > c.peerDeliveredSeq ? delivered : null,
@@ -918,11 +1043,12 @@ class MessagingController extends ChangeNotifier with WidgetsBindingObserver {
   void _onTyping(Map<String, dynamic> ev) {
     final convId = ev['conversationId'] as String?;
     if (convId == null || ev['userId'] == _myId) return;
+    final key = '$convId ${ev['userId']}';
     if (ev['typing'] == true) {
       final ttl = (ev['ttlMs'] as num?)?.toInt() ?? 6000;
-      _typingUntil[convId] = DateTime.now().add(Duration(milliseconds: ttl));
+      _typingUntil[key] = DateTime.now().add(Duration(milliseconds: ttl));
     } else {
-      _typingUntil.remove(convId);
+      _typingUntil.remove(key);
     }
     _scheduleTypingExpiry();
     notifyListeners();
@@ -945,12 +1071,21 @@ class MessagingController extends ChangeNotifier with WidgetsBindingObserver {
     final online = ev['online'] == true;
     final lastSeen = ev['lastSeenAt'] is String ? DateTime.tryParse(ev['lastSeenAt'] as String)?.toLocal() : null;
     var changed = false;
+    if (!online) _typingUntil.removeWhere((k, _) => k.endsWith(' $userId'));
     _conversations = [
       for (final c in _conversations)
-        if (c.peer?.id == userId)
+        if (c.isGroup && c.member(userId as String?) != null)
           (() {
             changed = true;
-            if (!online) _typingUntil.remove(c.id);
+            return c.copyWith(members: [
+              for (final m in c.members)
+                m.user.id == userId ? m.copyWith(user: m.user.copyWith(online: online, lastSeenAt: lastSeen)) : m,
+            ]);
+          })()
+        else if (c.peer?.id == userId)
+          (() {
+            changed = true;
+            if (!online) _typingUntil.remove('${c.id} $userId');
             return c.copyWith(peer: c.peer!.copyWith(online: online, lastSeenAt: lastSeen));
           })()
         else
@@ -976,7 +1111,7 @@ class MessagingController extends ChangeNotifier with WidgetsBindingObserver {
   /// or receipts; receipt seqs only ever move forward.
   static ChatConversation _newerOf(ChatConversation? local, ChatConversation fresh) {
     if (local == null) return fresh;
-    final base = local.lastSeq > fresh.lastSeq ? local.copyWith(peer: fresh.peer).withSettingsOf(fresh) : fresh;
+    final base = local.lastSeq > fresh.lastSeq ? local.withSettingsOf(fresh) : fresh;
     return base.copyWith(
       readSeq: local.readSeq > base.readSeq ? local.readSeq : null,
       unread: local.readSeq > base.readSeq ? (base.lastSeq - local.readSeq).clamp(0, 1 << 30) : null,

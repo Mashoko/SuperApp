@@ -7,11 +7,14 @@ import '../../data/messaging_socket.dart';
 
 /// Initials on a flat tinted circle. No photos until profile pictures exist.
 class ChatAvatar extends StatelessWidget {
-  const ChatAvatar({super.key, required this.name, this.size = 48, this.online = false});
+  const ChatAvatar({super.key, required this.name, this.size = 48, this.online = false, this.group = false});
 
   final String name;
   final double size;
   final bool online;
+
+  /// Shows a group icon instead of initials.
+  final bool group;
 
   static String initialsOf(String name) {
     final words = name.trim().split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
@@ -36,10 +39,12 @@ class ChatAvatar extends StatelessWidget {
             height: size,
             alignment: Alignment.center,
             decoration: BoxDecoration(shape: BoxShape.circle, color: c.brandSoft),
-            child: Text(
-              initialsOf(name),
-              style: TextStyle(color: c.brand, fontWeight: FontWeight.w600, fontSize: size * 0.36),
-            ),
+            child: group
+                ? Icon(Icons.group_outlined, color: c.brand, size: size * 0.5)
+                : Text(
+                    initialsOf(name),
+                    style: TextStyle(color: c.brand, fontWeight: FontWeight.w600, fontSize: size * 0.36),
+                  ),
           ),
           if (online)
             Positioned(

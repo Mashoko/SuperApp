@@ -133,7 +133,8 @@ class ReactionChips extends StatelessWidget {
 
   final ChatMessage message;
   final String? myId;
-  final ValueChanged<String> onTap;
+  /// Null when reacting is not possible (a group this user has left).
+  final ValueChanged<String>? onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -153,7 +154,7 @@ class ReactionChips extends StatelessWidget {
               excludeSemantics: true,
               child: InkWell(
                 borderRadius: BorderRadius.circular(12),
-                onTap: () => onTap(r.emoji),
+                onTap: onTap == null ? null : () => onTap!(r.emoji),
                 child: Container(
                   constraints: const BoxConstraints(minHeight: 28),
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),

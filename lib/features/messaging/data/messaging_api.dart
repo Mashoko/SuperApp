@@ -168,6 +168,25 @@ class MessagingApi {
     return ChatConversation.fromJson(Map<String, dynamic>.from(body['conversation'] as Map));
   }
 
+  ChatConversation? _conversationOf(Map<String, dynamic> body) =>
+      body['conversation'] is Map ? ChatConversation.fromJson(Map<String, dynamic>.from(body['conversation'] as Map)) : null;
+
+  Future<ChatConversation> createGroup(String title, List<String> phones) async =>
+      _conversationOf(await _post('/conversations/group', {'title': title, 'phones': phones}))!;
+
+  Future<ChatConversation> renameGroup(String conversationId, String title) async =>
+      _conversationOf(await _send('PATCH', '${_conv(conversationId)}/group', {'title': title}))!;
+
+  Future<ChatConversation> addMembers(String conversationId, List<String> phones) async =>
+      _conversationOf(await _post('${_conv(conversationId)}/members', {'phones': phones}))!;
+
+  /// Removes [userId] (admins only), or leaves when it is the caller (returns null).
+  Future<ChatConversation?> removeMember(String conversationId, String userId) async =>
+      _conversationOf(await _send('DELETE', '${_conv(conversationId)}/members/${Uri.encodeComponent(userId)}'));
+
+  Future<ChatConversation> setRole(String conversationId, String userId, String role) async =>
+      _conversationOf(await _send('PATCH', '${_conv(conversationId)}/members/${Uri.encodeComponent(userId)}', {'role': role}))!;
+
   Future<List<ChatMessage>> search(String query) async {
     final body = await _get('/search?${Uri(queryParameters: {'q': query}).query}');
     return _list(body['messages']).map(ChatMessage.fromJson).toList();

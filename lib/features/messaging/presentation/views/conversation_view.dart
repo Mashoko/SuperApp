@@ -18,6 +18,7 @@ import '../widgets/message_extras.dart';
 import '../widgets/messaging_widgets.dart';
 import '../widgets/voice_recorder_bar.dart';
 import 'forward_view.dart';
+import 'group_info_view.dart';
 import 'media_viewers.dart';
 
 /// One chat: messages newest at the bottom, a composer that stays above the
@@ -234,6 +235,9 @@ class _ConversationViewState extends State<ConversationView> {
 
   Future<void> _showActions(ChatMessage m) async {
     final c = context.colors;
+    if (m.isSystem) return;
+    final open = _ctrl.canAct(_id);
+    final conv = _ctrl.conversation(_id);
     _focusAfterSheet = false;
     await showModalBottomSheet<void>(
       context: context,
@@ -245,7 +249,7 @@ class _ConversationViewState extends State<ConversationView> {
             mainAxisSize: MainAxisSize.min,
             children: [
               const SizedBox(height: 8),
-              if (m.seq != null && !m.deleted)
+              if (open && m.seq != null && !m.deleted)
                 ReactionPicker(
                   current: m.reactionOf(_ctrl.myId),
                   onPick: (e) {
@@ -271,7 +275,7 @@ class _ConversationViewState extends State<ConversationView> {
                   },
                 ),
               ],
-              if (m.seq != null && !m.deleted)
+              if (open && m.seq != null && !m.deleted)
                 ListTile(
                   leading: Icon(Icons.reply, color: c.text),
                   title: Text('Reply', style: TextStyle(color: c.text)),
@@ -289,7 +293,7 @@ class _ConversationViewState extends State<ConversationView> {
                     _startEdit(m);
                   },
                 ),
-              if (m.seq != null && !m.deleted)
+              if (open && m.seq != null && !m.deleted)
                 ListTile(
                   leading: Icon(Icons.shortcut, color: c.text),
                   title: Text('Forward', style: TextStyle(color: c.text)),
@@ -324,7 +328,16 @@ class _ConversationViewState extends State<ConversationView> {
                     }
                   },
                 ),
-              if (m.seq != null)
+              if (conv != null && conv.isGroup && m.seq != null && !m.deleted && m.senderId == _ctrl.myId)
+                ListTile(
+                  leading: Icon(Icons.info_outline, color: c.text),
+                  title: Text('Info', style: TextStyle(color: c.text)),
+                  onTap: () {
+                    Navigator.pop(sheet);
+                    _messageInfo(m);
+                  },
+                ),
+              if (open && m.seq != null)
                 ListTile(
                   leading: Icon(Icons.delete_outline, color: c.error),
                   title: Text('Delete', style: TextStyle(color: c.error)),
@@ -348,6 +361,126 @@ class _ConversationViewState extends State<ConversationView> {
     }
   }
 
+  /// Who in the group has read this message, who has it, and who is waiting.
+  Future<void> _messageInfo(ChatMessage m) async {
+    final c = context.colors;
+    final seq = m.seq!;
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: c.surface,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(16))),
+      builder: (sheet) => ListenableBuilder(
+        listenable: _ctrl,
+        builder: (context, _) {
+          final conv = _ctrl.conversation(_id);
+          final others = [
+            for (final mem in conv?.members ?? const <ChatMember>[])
+              if (mem.user.id != _ctrl.myId) mem
+          ]..sort((a, b) => a.user.name.toLowerCase().compareTo(b.user.name.toLowerCase()));
+          final read = others.where((x) => x.readSeq >= seq).toList();
+          final delivered = others.where((x) => x.readSeq < seq && x.deliveredSeq >= seq).toList();
+          final waiting = others.where((x) => x.deliveredSeq < seq).toList();
+          Widget section(String title, IconData icon, List<ChatMember> people, {Color? iconColor}) => Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+                    child: Row(
+                      children: [
+                        Icon(icon, size: 18, color: iconColor ?? c.textSecondary),
+                        const SizedBox(width: 8),
+                        Text('$title (${people.length})',
+                            style: TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w600,
+                                color: c.text,
+                                fontFeatures: const [FontFeature.tabularFigures()])),
+                      ],
+                    ),
+                  ),
+                  if (people.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(42, 2, 16, 4),
+                      child: Text('No one', style: TextStyle(fontSize: 14, color: c.textMuted)),
+                    ),
+                  for (final p in people)
+                    ListTile(
+                      dense: true,
+                      leading: ChatAvatar(name: p.user.name, size: 32),
+                      title: Text(p.user.name, style: TextStyle(fontSize: 15, color: c.text)),
+                    ),
+                ],
+              );
+          return SafeArea(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.75),
+              child: ListView(
+                shrinkWrap: true,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+                    child: Text('Message info', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: c.text)),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+                    child: Text(previewFor(m),
+                        maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14, color: c.textSecondary)),
+                  ),
+                  section('Read by', Icons.done_all, read, iconColor: c.brand),
+                  section('Delivered to', Icons.done_all, delivered),
+                  section('Waiting', Icons.schedule, waiting),
+                  const SizedBox(height: 12),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Future<void> _openGroupInfo() async {
+    final deleted = await Navigator.of(context).push<bool>(MaterialPageRoute(
+      builder: (_) => GroupInfoView(conversationId: _id, controller: _ctrl),
+    ));
+    if (deleted == true && mounted) Navigator.of(context).pop();
+  }
+
+  Future<void> _deleteLeftChat() async {
+    final c = context.colors;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        backgroundColor: c.surface,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        title: Text('Delete this chat?', style: TextStyle(color: c.text)),
+        content: Text('Its messages will be removed from this phone.', style: TextStyle(color: c.textSecondary)),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('Cancel')),
+          TextButton(
+            onPressed: () => Navigator.pop(dialog, true),
+            style: TextButton.styleFrom(foregroundColor: c.error),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    await _ctrl.deleteLeftChat(_id);
+    if (mounted) Navigator.of(context).pop();
+  }
+
+  /// "You, Rudo, Chipo": who is in the group, for the header.
+  String _memberNames(ChatConversation conv) {
+    final myId = _ctrl.myId;
+    final names = [
+      for (final m in conv.members)
+        if (m.user.id != myId) m.user.name
+    ]..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+    return ['You', ...names].join(', ');
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
@@ -356,8 +489,15 @@ class _ConversationViewState extends State<ConversationView> {
       builder: (context, _) {
         final conv = _ctrl.conversation(_id);
         final peer = conv?.peer;
-        final typing = _ctrl.isTyping(_id);
-        final subtitle = typing ? 'typing…' : presenceLine(peer);
+        final group = conv?.isGroup ?? false;
+        final typingLine = _ctrl.typingLine(_id);
+        final typing = typingLine != null;
+        final subtitle = typingLine ??
+            (!group
+                ? presenceLine(peer)
+                : conv!.left
+                    ? 'You are no longer in this group'
+                    : _memberNames(conv));
         final messages = _ctrl.messagesFor(_id);
         return Scaffold(
           backgroundColor: c.page,
@@ -368,30 +508,37 @@ class _ConversationViewState extends State<ConversationView> {
             elevation: 0,
             shape: Border(bottom: BorderSide(color: c.border, width: 0.5)),
             titleSpacing: 0,
-            title: Row(
-              children: [
-                ChatAvatar(name: conv?.title ?? '', size: 38, online: peer?.online ?? false),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(conv?.title ?? 'Chat',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: c.text)),
-                      if (subtitle.isNotEmpty)
-                        Text(subtitle,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(fontSize: 13, color: typing || (peer?.online ?? false) ? c.brand : c.textSecondary)),
-                    ],
-                  ),
+            title: InkWell(
+              onTap: group ? _openGroupInfo : null,
+              child: SizedBox(
+                height: kToolbarHeight,
+                child: Row(
+                  children: [
+                    ChatAvatar(name: conv?.title ?? '', size: 38, online: peer?.online ?? false, group: group),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(conv?.title ?? 'Chat',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: c.text)),
+                          if (subtitle.isNotEmpty)
+                            Text(subtitle,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                    fontSize: 13, color: typing || (peer?.online ?? false) ? c.brand : c.textSecondary)),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
-              ],
+              ),
             ),
             actions: [
-              if (peer != null)
+              if (peer != null && !group)
                 IconButton(
                   tooltip: 'Voice call',
                   icon: Icon(Icons.call_outlined, color: c.brand),
@@ -404,8 +551,12 @@ class _ConversationViewState extends State<ConversationView> {
             children: [
               ConnectionStrip(status: _ctrl.connection),
               Expanded(child: _messageList(conv, messages)),
-              if (_editing != null) _editBar() else if (_replyTo != null) _replyBar(conv),
-              _composer(),
+              if (conv != null && conv.left)
+                _leftBar()
+              else ...[
+                if (_editing != null) _editBar() else if (_replyTo != null) _replyBar(conv),
+                _composer(),
+              ],
             ],
           ),
         );
@@ -426,11 +577,20 @@ class _ConversationViewState extends State<ConversationView> {
     if (!_ctrl.hasOlder(_id) || messages.isEmpty) items.add(const _EncryptionNote());
     DateTime? lastDay;
     var dividerShown = false;
+    final group = conv?.isGroup ?? false;
+    final canAct = _ctrl.canAct(_id);
+    String? previousSender;
     for (final m in messages) {
       final day = DateTime(m.createdAt.year, m.createdAt.month, m.createdAt.day);
       if (lastDay == null || day != lastDay) {
         items.add(_DayChip(label: dateSeparator(m.createdAt)));
         lastDay = day;
+        previousSender = null;
+      }
+      if (m.isSystem) {
+        items.add(_DayChip(label: m.system == null ? 'Group updated' : systemText(m.system!, conv, myId)));
+        previousSender = null;
+        continue;
       }
       final first = _firstUnreadSeq;
       if (!dividerShown && first != null && m.seq != null && m.seq! >= first && m.senderId != myId) {
@@ -439,9 +599,13 @@ class _ConversationViewState extends State<ConversationView> {
       }
       final mine = m.senderId == myId;
       final seq = m.seq;
+      // In groups, a run of messages from one person starts with their name.
+      final senderName = group && !mine && m.senderId != previousSender ? conv!.nameOf(m.senderId, myId) : null;
+      previousSender = m.senderId;
+      final quoted = m.replyToSeq == null ? null : bySeq[m.replyToSeq!];
       items.add(SwipeToReply(
         key: seq != null ? (_keys[seq] ??= GlobalKey()) : ValueKey(m.clientId),
-        enabled: seq != null && !m.deleted,
+        enabled: canAct && seq != null && !m.deleted,
         onReply: () => _startReply(m),
         child: _Bubble(
           message: m,
@@ -450,12 +614,13 @@ class _ConversationViewState extends State<ConversationView> {
           state: mine ? deliveryStateOf(m, conv) : null,
           replied: m.replyToSeq == null ? null : (bySeq[m.replyToSeq!], m.replyToSeq!),
           repliedIsMine: m.replyToSeq != null && bySeq[m.replyToSeq!]?.senderId == myId,
-          peerName: conv?.title ?? '',
+          peerName: group ? conv!.nameOf(quoted?.senderId, myId) : (conv?.title ?? ''),
+          senderName: senderName,
           highlighted: seq != null && seq == _highlightSeq,
           onLongPress: () => _showActions(m),
           onTapFailed: m.failed ? () => _showActions(m) : null,
           onQuoteTap: m.replyToSeq == null ? null : () => _jumpTo(m.replyToSeq!),
-          onReactionTap: (emoji) => _react(m, m.reactionOf(myId) == emoji ? null : emoji),
+          onReactionTap: canAct ? (emoji) => _react(m, m.reactionOf(myId) == emoji ? null : emoji) : null,
           controller: _ctrl,
         ),
       ));
@@ -508,7 +673,11 @@ class _ConversationViewState extends State<ConversationView> {
   Widget _replyBar(ChatConversation? conv) {
     final c = context.colors;
     final r = _replyTo!;
-    final who = r.senderId == _ctrl.myId ? 'You' : (conv?.title ?? '');
+    final who = r.senderId == _ctrl.myId
+        ? 'You'
+        : (conv?.isGroup ?? false)
+            ? conv!.nameOf(r.senderId, _ctrl.myId)
+            : (conv?.title ?? '');
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 8, 4, 8),
       decoration: BoxDecoration(color: c.surface, border: Border(top: BorderSide(color: c.border, width: 0.5))),
@@ -532,6 +701,38 @@ class _ConversationViewState extends State<ConversationView> {
             onPressed: () => setState(() => _replyTo = null),
           ),
         ],
+      ),
+    );
+  }
+
+  /// Shown instead of the composer in a group this user is no longer in.
+  Widget _leftBar() {
+    final c = context.colors;
+    return Container(
+      decoration: BoxDecoration(color: c.surface, border: Border(top: BorderSide(color: c.border, width: 0.5))),
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 10, 8, 10),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text("You can't send messages to this group because you're no longer a member.",
+                    style: TextStyle(fontSize: 14, color: c.textSecondary, height: 1.35)),
+              ),
+              const SizedBox(width: 8),
+              TextButton(
+                onPressed: _deleteLeftChat,
+                style: TextButton.styleFrom(
+                  foregroundColor: c.error,
+                  minimumSize: const Size(0, 44),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                ),
+                child: const Text('Delete chat'),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -792,6 +993,7 @@ class _Bubble extends StatelessWidget {
     required this.onLongPress,
     required this.controller,
     required this.onReactionTap,
+    this.senderName,
     this.highlighted = false,
     this.onTapFailed,
     this.onQuoteTap,
@@ -803,7 +1005,10 @@ class _Bubble extends StatelessWidget {
   final String? myId;
   final bool highlighted;
   final VoidCallback? onQuoteTap;
-  final ValueChanged<String> onReactionTap;
+  final ValueChanged<String>? onReactionTap;
+
+  /// Groups: the sender's name above the first of their messages in a run.
+  final String? senderName;
   final DeliveryState? state;
   final (ChatMessage?, int)? replied;
   final bool repliedIsMine;
@@ -877,6 +1082,14 @@ class _Bubble extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
+                if (senderName != null)
+                  Padding(
+                    padding: visual ? const EdgeInsets.fromLTRB(8, 2, 8, 4) : const EdgeInsets.only(bottom: 2),
+                    child: Text(senderName!,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: c.brand)),
+                  ),
                 if (message.forwarded)
                   Padding(
                     padding: visual ? const EdgeInsets.fromLTRB(6, 2, 6, 4) : const EdgeInsets.only(bottom: 4),
