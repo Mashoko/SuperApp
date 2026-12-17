@@ -104,6 +104,37 @@ describe('metadata removal (unit)', () => {
     expect(s).toContain('mdat');
   });
 
+  test('WAV: metadata chunks are dropped, samples kept, duration read', () => {
+    const chunk = (id, body) => {
+      const h = Buffer.alloc(8);
+      h.write(id, 0, 'latin1');
+      h.writeUInt32LE(body.length, 4);
+      return Buffer.concat(body.length % 2 ? [h, body, Buffer.alloc(1)] : [h, body]);
+    };
+    const fmt = Buffer.alloc(16);
+    fmt.writeUInt16LE(1, 0); // PCM
+    fmt.writeUInt16LE(1, 2); // mono
+    fmt.writeUInt32LE(16000, 4);
+    fmt.writeUInt32LE(32000, 8); // byte rate
+    fmt.writeUInt16LE(2, 12);
+    fmt.writeUInt16LE(16, 14);
+    const samples = Buffer.alloc(32000 * 2.5, 7);
+    const info = chunk('LIST', Buffer.from('INFOIART\u0005\u0000\u0000\u0000Tanakaa', 'latin1'));
+    const body = Buffer.concat([chunk('fmt ', fmt), info, chunk('data', samples)]);
+    const head = Buffer.alloc(12);
+    head.write('RIFF', 0, 'latin1');
+    head.writeUInt32LE(4 + body.length, 4);
+    head.write('WAVE', 8, 'latin1');
+    const p = tmpFile(Buffer.concat([head, body]));
+    const out = media.prepare('voice', p, 'note.wav');
+    expect(out).toMatchObject({ mime: 'audio/wav', durationMs: 2500 });
+    const kept = fs.readFileSync(p);
+    expect(kept.length).toBe(out.size);
+    expect(kept.toString('latin1')).not.toContain('Tanaka');
+    expect(kept.subarray(kept.length - samples.length).equals(samples)).toBe(true);
+    expect(() => media.prepare('voice', tmpFile(head), 'x.wav')).toThrow(media.MediaError);
+  });
+
   test('types come from the bytes, not the name', () => {
     expect(() => media.sniff('file', fx.exe(), 'invoice.pdf')).toThrow(media.MediaError);
     expect(() => media.sniff('image', fx.pdf(), 'photo.jpg')).toThrow(media.MediaError);

@@ -280,6 +280,35 @@ const isUtf8Text = (buf) => {
   }
 };
 
+// WAV: keeps only the format and sample chunks (dropping LIST/INFO, id3, bext
+// and other metadata chunks) and reads the duration from the byte rate.
+const stripWav = (buf) => {
+  let fmt = null;
+  let data = null;
+  for (let at = 12; at + 8 <= buf.length; ) {
+    const id = buf.toString('latin1', at, at + 4);
+    const len = buf.readUInt32LE(at + 4);
+    const body = buf.subarray(at + 8, Math.min(at + 8 + len, buf.length));
+    if (id === 'fmt ' && !fmt) fmt = body;
+    else if (id === 'data' && !data) data = body;
+    at += 8 + len + (len % 2);
+  }
+  if (!fmt || fmt.length < 16 || !data) throw new MediaError(415, 'This voice note could not be read.');
+  const byteRate = fmt.readUInt32LE(8);
+  const chunk = (id, body) => {
+    const head = Buffer.alloc(8);
+    head.write(id, 0, 'latin1');
+    head.writeUInt32LE(body.length, 4);
+    return Buffer.concat(body.length % 2 ? [head, body, Buffer.alloc(1)] : [head, body]);
+  };
+  const chunks = Buffer.concat([chunk('fmt ', fmt), chunk('data', data)]);
+  const riff = Buffer.alloc(12);
+  riff.write('RIFF', 0, 'latin1');
+  riff.writeUInt32LE(4 + chunks.length, 4);
+  riff.write('WAVE', 8, 'latin1');
+  return { data: Buffer.concat([riff, chunks]), durationMs: byteRate > 0 ? Math.round((data.length / byteRate) * 1000) : null };
+};
+
 // Checks the uploaded file at `path` and removes its metadata in place.
 // Returns { mime, size, width, height, durationMs }.
 const prepare = (kind, path, originalName) => {
@@ -301,6 +330,10 @@ const prepare = (kind, path, originalName) => {
     Object.assign(out, { size: data.length, width, height });
   } else if (mime === 'video/mp4' || mime === 'video/quicktime' || mime === 'audio/mp4') {
     out.durationMs = neutraliseMp4(path).durationMs;
+  } else if (mime === 'audio/wav') {
+    const { data, durationMs } = stripWav(fs.readFileSync(path));
+    fs.writeFileSync(path, data);
+    Object.assign(out, { size: data.length, durationMs });
   } else if (mime.startsWith('text/')) {
     if (!isUtf8Text(fs.readFileSync(path))) throw new MediaError(415, 'Text files must be plain UTF-8 text.');
   }
@@ -316,4 +349,4 @@ const safeName = (name) => {
   return clean.length > 120 ? `${clean.slice(0, 100)}…${clean.slice(-19)}` : clean;
 };
 
-module.exports = { LIMITS, MAX_UPLOAD, KINDS, MediaError, prepare, sniff, stripJpeg, stripPng, neutraliseMp4, safeName, exifOrientation };
+module.exports = { LIMITS, MAX_UPLOAD, KINDS, MediaError, prepare, sniff, stripJpeg, stripPng, stripWav, neutraliseMp4, safeName, exifOrientation };
