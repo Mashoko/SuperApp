@@ -50,3 +50,8 @@ backend/kyc_storage/
 backend/messaging_storage/
 
 .superpowers/
+
+# Service-account keys (server only, never commit)
+backend/secrets/
+# Firebase app config: kept on the build machine, not in git
+android/app/google-services.json

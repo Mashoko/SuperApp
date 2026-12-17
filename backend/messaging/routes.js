@@ -5,6 +5,7 @@ const { rateLimit, ipKeyGenerator } = require('express-rate-limit');
 const { requireAppUser } = require('../middleware/auth.middleware');
 const service = require('./service');
 const reports = require('./reports');
+const push = require('./push');
 const storage = require('./storage');
 const media = require('./media');
 const Attachment = require('./models/attachment.model');
@@ -35,12 +36,16 @@ const groupEditLimiter = limiter(60 * 60 * 1000, 200);
 
 router.use(requireAppUser, generalLimiter);
 
+// Phones register their push token after signing in, and remove it when
+// signing out. A phone refreshes its token now and then, so this is idempotent.
+const deviceLimiter = limiter(60 * 60 * 1000, 60);
+
 const handle = (fn) => async (req, res) => {
   try {
     await fn(req, res);
   } catch (err) {
     if (req.file) fs.rm(req.file.path, { force: true }, () => {});
-    if (err instanceof service.MessagingError) {
+    if (err instanceof service.MessagingError || err instanceof push.PushError) {
       return res.status(err.status).json({ message: err.message, code: err.code });
     }
     if (err instanceof multer.MulterError) {
@@ -238,6 +243,16 @@ filesRouter.get('/:id', async (req, res) => {
     res.status(500).json({ message: 'Internal server error' });
   }
 });
+
+router.put('/devices', deviceLimiter, handle(async (req, res) => {
+  await push.registerDevice(me(req), req.body || {});
+  res.status(204).end();
+}));
+
+router.delete('/devices', deviceLimiter, handle(async (req, res) => {
+  await push.unregisterDevice(me(req), req.body || {});
+  res.status(204).end();
+}));
 
 module.exports = router;
 module.exports.filesRouter = filesRouter;

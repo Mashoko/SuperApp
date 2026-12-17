@@ -1178,6 +1178,8 @@ if (require.main === module) {
   else server.listen(PORT, onListen);
   // The KYC reminder job never starts under tests (require.main is not this file there).
   const { kycKeyAvailable } = require('./kyc/crypto');
+  // Pushes stay off without FCM_SERVICE_ACCOUNT_FILE (and under tests).
+  require('./messaging/push').init();
   if (process.env.MESSAGING_REPORT_JOB_ENABLED !== 'false') {
     require('./messaging/reports').startReportPurgeJob();
   }

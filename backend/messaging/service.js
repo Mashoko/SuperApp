@@ -4,6 +4,7 @@ const Conversation = require('./models/conversation.model');
 const Message = require('./models/message.model');
 const Attachment = require('./models/attachment.model');
 const hub = require('./hub');
+const push = require('./push');
 const storage = require('./storage');
 const media = require('./media');
 const privacy = require('./privacy');
@@ -454,6 +455,7 @@ const sendMessage = async (userId, conversationId, { clientId, text, replyToSeq,
 
   const dto = messageDto(msg, attachment);
   hub.emitToUsers(conv.members.map((m) => m.userId), { type: 'message', message: dto });
+  push.notifyMessage(conv, msg);
   return { message: dto, created: true };
 };
 
