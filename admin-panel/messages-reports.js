@@ -247,7 +247,7 @@
     const noteId = `reportNote-${id}`;
     const note = el('textarea', { className: 'ops-input', id: noteId, maxLength: 500, rows: '2' });
     const suspended = suspendedText(r.reported);
-    d.body.replaceChildren(
+    d.body.replaceChildren(...[
       el(
         'dl',
         { className: 'ops-facts' },
@@ -273,7 +273,7 @@
         ? el('div', { className: 'ops-field' }, el('label', { for: noteId }, 'Note for the record (optional)'), note)
         : null,
       errorBox
-    );
+    ].filter(Boolean));
 
     const close = el('button', { type: 'button', className: 'ops-btn', on: { click: d.close } }, 'Close');
     if (r.status !== 'open' || !canAct) {
@@ -309,7 +309,7 @@
     if (r.reported) {
       const days = el(
         'select',
-        { className: 'ops-input', 'aria-label': 'Suspension length' },
+        { className: 'ops-input mr-days', 'aria-label': 'Suspension length' },
         el('option', { value: '7' }, '7 days'),
         el('option', { value: '30' }, '30 days'),
         el('option', { value: '0' }, 'No end date')

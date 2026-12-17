@@ -31,3 +31,16 @@
     margin-top: 6px;
     border-radius: 6px;
 }
+
+/* The Open / Closed switch: the chosen one is filled. */
+.ops-btn[aria-pressed="true"] {
+    background: var(--ops-accent);
+    border-color: var(--ops-accent);
+    color: var(--ops-on-accent);
+}
+
+/* The suspension length sits beside its button instead of taking a row. */
+body.ops-page .ops-input.mr-days {
+    width: auto;
+    flex: 0 0 auto;
+}

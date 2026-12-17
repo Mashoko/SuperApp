@@ -63,6 +63,7 @@ window.Session = (() => {
         ['faqs.html', 'faqs.view'],
         ['kyc.html', 'kyc.view'],
         ['staff.html', 'staff.view'],
+        ['messages-reports.html', 'messaging.reports.view'],
         ['audit.html', 'audit.view'],
     ];
     const homePage = () => {
