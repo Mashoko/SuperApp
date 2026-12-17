@@ -29,6 +29,8 @@ const uploadLimiter = limiter(60 * 60 * 1000, 120);
 const actionLimiter = limiter(60 * 1000, 120);
 const forwardLimiter = limiter(60 * 1000, 20);
 const searchLimiter = limiter(60 * 1000, 60);
+const groupCreateLimiter = limiter(60 * 60 * 1000, 20);
+const groupEditLimiter = limiter(60 * 60 * 1000, 200);
 
 router.use(requireAppUser, generalLimiter);
 
@@ -60,6 +62,28 @@ router.get('/conversations', handle(async (req, res) => {
 
 router.post('/conversations/direct', handle(async (req, res) => {
   res.json({ conversation: await service.openDirect(me(req), req.body?.phone) });
+}));
+
+router.post('/conversations/group', groupCreateLimiter, handle(async (req, res) => {
+  const { title, phones } = req.body || {};
+  res.status(201).json({ conversation: await service.createGroup(me(req), { title, phones }) });
+}));
+
+router.patch('/conversations/:id/group', groupEditLimiter, handle(async (req, res) => {
+  res.json({ conversation: await service.renameGroup(me(req), req.params.id, req.body?.title) });
+}));
+
+router.post('/conversations/:id/members', groupEditLimiter, handle(async (req, res) => {
+  res.json({ conversation: await service.addMembers(me(req), req.params.id, req.body?.phones) });
+}));
+
+// Removes someone (admins), or leaves when the id is the caller's own.
+router.delete('/conversations/:id/members/:userId', groupEditLimiter, handle(async (req, res) => {
+  res.json({ conversation: await service.removeMember(me(req), req.params.id, req.params.userId) });
+}));
+
+router.patch('/conversations/:id/members/:userId', groupEditLimiter, handle(async (req, res) => {
+  res.json({ conversation: await service.setRole(me(req), req.params.id, req.params.userId, req.body?.role) });
 }));
 
 router.get('/conversations/:id', handle(async (req, res) => {

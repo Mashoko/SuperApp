@@ -69,6 +69,14 @@ const messageDto = (m, attachment = null, viewerId = null) => {
     editedAt: deleted ? null : m.editedAt || null,
     deleted,
     reactions: deleted ? [] : (m.reactions || []).map((r) => ({ userId: String(r.userId), emoji: r.emoji })),
+    system: m.system
+      ? {
+          action: m.system.action,
+          actorId: m.system.actorId ? String(m.system.actorId) : null,
+          targetIds: (m.system.targetIds || []).map(String),
+          title: m.system.title ?? null,
+        }
+      : null,
     createdAt: m.createdAt,
   };
 };
@@ -86,14 +94,32 @@ const messageDtos = async (messages, viewerId = null) => {
 const memberOf = (conv, userId) => conv.members.find((m) => String(m.userId) === String(userId));
 
 // Conversation as one member sees it.
+const fromSeqOf = (conv, userId) => memberOf(conv, userId)?.fromSeq || 0;
+
 const conversationDto = (conv, userId, usersById) => {
   const me = memberOf(conv, userId);
   const others = conv.members.filter((m) => String(m.userId) !== String(userId));
-  const peerMember = others[0];
+  const group = conv.type === 'group';
+  const peerMember = group ? null : others[0];
   const peer = peerMember ? usersById.get(String(peerMember.userId)) : null;
+  // In a group a message counts as delivered (or read) once every other member has it.
+  const minOf = (key) => (others.length ? Math.min(...others.map((m) => m[key] || 0)) : 0);
   return {
     id: String(conv._id),
     type: conv.type,
+    title: group ? conv.title : null,
+    myRole: group ? me?.role || 'member' : null,
+    members: group
+      ? conv.members.map((m) => {
+          const u = usersById.get(String(m.userId));
+          return {
+            ...(u ? publicUser(u) : { id: String(m.userId), phone: '', displayName: null, online: false, lastSeenAt: null }),
+            role: m.role || 'member',
+            deliveredSeq: m.deliveredSeq || 0,
+            readSeq: m.readSeq || 0,
+          };
+        })
+      : undefined,
     peer: peer ? publicUser(peer) : null,
     lastSeq: conv.lastSeq,
     lastRev: conv.lastRev || 0,
@@ -104,13 +130,23 @@ const conversationDto = (conv, userId, usersById) => {
           type: conv.lastMessage.type,
           preview: conv.lastMessage.preview,
           at: conv.lastMessage.at,
+          ...(conv.lastMessage.system?.action
+            ? {
+                system: {
+                  action: conv.lastMessage.system.action,
+                  actorId: conv.lastMessage.system.actorId || null,
+                  targetIds: conv.lastMessage.system.targetIds || [],
+                  title: conv.lastMessage.system.title || null,
+                },
+              }
+            : {}),
         }
       : null,
     // Own messages advance readSeq on send, so this counts only others' messages.
     unread: Math.max(0, conv.lastSeq - (me?.readSeq || 0)),
     readSeq: me?.readSeq || 0,
-    peerDeliveredSeq: peerMember?.deliveredSeq || 0,
-    peerReadSeq: peerMember?.readSeq || 0,
+    peerDeliveredSeq: group ? minOf('deliveredSeq') : peerMember?.deliveredSeq || 0,
+    peerReadSeq: group ? minOf('readSeq') : peerMember?.readSeq || 0,
     archived: !!me?.archived,
     pinnedAt: me?.pinnedAt || null,
     mutedUntil: me?.mutedUntil || null,
@@ -189,13 +225,15 @@ const getMessages = async (userId, conversationId, { before, after, limit } = {}
   const a = parseSeq(after);
   let n = parseSeq(limit) ?? 50;
   n = Math.min(Math.max(n, 1), PAGE_MAX);
+  const from = fromSeqOf(conv, userId);
   const filter = { conversationId: conv._id };
   let messages;
   if (a !== null) {
-    filter.seq = { $gt: a };
+    filter.seq = { $gt: Math.max(a, from) };
     messages = await Message.find(filter).sort({ seq: 1 }).limit(n);
   } else {
-    if (b !== null) filter.seq = { $lt: b };
+    filter.seq = { $gt: from };
+    if (b !== null) filter.seq.$lt = b;
     messages = (await Message.find(filter).sort({ seq: -1 }).limit(n)).reverse();
   }
   // rev is read before the query, so a device that stores it never skips a change.
@@ -209,7 +247,9 @@ const getChanges = async (userId, conversationId, { since, limit } = {}) => {
   const from = parseSeq(since) ?? 0;
   let n = parseSeq(limit) ?? 200;
   n = Math.min(Math.max(n, 1), 500);
-  const messages = await Message.find({ conversationId: conv._id, rev: { $gt: from } }).sort({ rev: 1 }).limit(n);
+  const messages = await Message.find({ conversationId: conv._id, rev: { $gt: from }, seq: { $gt: fromSeqOf(conv, userId) } })
+    .sort({ rev: 1 })
+    .limit(n);
   const hasMore = messages.length === n;
   const rev = hasMore ? messages[messages.length - 1].rev : Math.max(conv.lastRev || 0, from);
   return { messages: await messageDtos(messages, userId), hasMore, rev };
@@ -385,7 +425,7 @@ const nextRev = async (convId) => {
 const loadMessage = async (userId, conversationId, seq) => {
   const conv = await loadForMember(userId, conversationId);
   const n = parseSeq(seq);
-  if (n === null || n < 1) throw MSG_NOT_FOUND();
+  if (n === null || n < 1 || n <= fromSeqOf(conv, userId)) throw MSG_NOT_FOUND();
   const msg = await Message.findOne({ conversationId: conv._id, seq: n });
   if (!msg || hiddenFrom(msg, userId)) throw MSG_NOT_FOUND();
   return { conv, msg };
@@ -402,8 +442,11 @@ const setPreviewIfLast = async (conv, seq, preview) => {
 };
 
 // Edits the text (or caption) of one's own message, within 15 minutes of sending.
+const NOT_CHANGEABLE = () => new MessagingError(400, 'This message cannot be changed.', 'BAD_INPUT');
+
 const editMessage = async (userId, conversationId, seq, text) => {
   const { conv, msg } = await loadMessage(userId, conversationId, seq);
+  if (msg.type === 'system') throw NOT_CHANGEABLE();
   if (String(msg.senderId) !== String(userId)) throw new MessagingError(403, 'You can only edit your own messages.', 'FORBIDDEN');
   if (msg.deletedAt) throw new MessagingError(400, 'This message was deleted.', 'DELETED');
   if (Date.now() - msg.createdAt.getTime() > EDIT_WINDOW_MS) {
@@ -440,6 +483,7 @@ const releaseAttachment = async (attachmentId) => {
 // within 48 hours. A tombstone keeps its seq.
 const deleteForEveryone = async (userId, conversationId, seq) => {
   const { conv, msg } = await loadMessage(userId, conversationId, seq);
+  if (msg.type === 'system') throw NOT_CHANGEABLE();
   if (String(msg.senderId) !== String(userId)) {
     throw new MessagingError(403, 'You can only delete your own messages for everyone.', 'FORBIDDEN');
   }
@@ -485,6 +529,7 @@ const reactToMessage = async (userId, conversationId, seq, emoji) => {
     throw new MessagingError(400, 'A reaction must be a single emoji.', 'BAD_INPUT');
   }
   const { conv, msg } = await loadMessage(userId, conversationId, seq);
+  if (msg.type === 'system') throw NOT_CHANGEABLE();
   if (msg.deletedAt) throw new MessagingError(400, 'This message was deleted.', 'DELETED');
   const me = new mongoose.Types.ObjectId(String(userId));
   const rev = await nextRev(conv._id);
@@ -513,6 +558,7 @@ const forwardMessage = async (userId, conversationId, seq, targets) => {
     throw new MessagingError(400, 'Each chat can be chosen once.', 'BAD_INPUT');
   }
   const { msg } = await loadMessage(userId, conversationId, seq);
+  if (msg.type === 'system') throw NOT_CHANGEABLE();
   if (msg.deletedAt) throw new MessagingError(400, 'This message was deleted.', 'DELETED');
   const source = msg.attachmentId ? await Attachment.findById(msg.attachmentId) : null;
   if (msg.type !== 'text' && !source) throw new MessagingError(400, 'This file is no longer available.', 'BAD_ATTACHMENT');
@@ -615,10 +661,11 @@ const searchMessages = async (userId, q) => {
   if (query.length < 2 || query.length > 64) {
     throw new MessagingError(400, 'Search for 2 to 64 characters.', 'BAD_INPUT');
   }
-  const convs = await Conversation.find({ 'members.userId': userId }, { _id: 1 }).limit(500).lean();
+  const convs = await Conversation.find({ 'members.userId': userId }, { _id: 1, members: 1 }).limit(500).lean();
   if (!convs.length) return [];
   const messages = await Message.find({
-    conversationId: { $in: convs.map((c) => c._id) },
+    $or: convs.map((c) => ({ conversationId: c._id, seq: { $gt: fromSeqOf(c, userId) } })),
+    type: { $ne: 'system' },
     deletedAt: null,
     hiddenFor: { $ne: new mongoose.Types.ObjectId(String(userId)) },
     text: { $regex: escapeRegex(query), $options: 'i' },
@@ -626,6 +673,234 @@ const searchMessages = async (userId, q) => {
     .sort({ createdAt: -1 })
     .limit(40);
   return messageDtos(messages, userId);
+};
+
+// ---- groups
+
+const nameOf = (u) => (u ? u.displayName || u.sipUsername : 'Someone');
+
+const quoted = (t) => `"${t}"`;
+
+// The chat-list wording of a group event, with names as they are now.
+const systemPreview = (system, usersById) => {
+  const actor = nameOf(usersById.get(String(system.actorId)));
+  const names = (system.targetIds || []).map((id) => nameOf(usersById.get(String(id)))).join(', ');
+  switch (system.action) {
+    case 'created':
+      return clip(`${actor} created the group ${quoted(system.title)}`);
+    case 'added':
+      return clip(`${actor} added ${names}`);
+    case 'removed':
+      return clip(`${actor} removed ${names}`);
+    case 'left':
+      return clip(`${actor} left`);
+    case 'renamed':
+      return clip(`${actor} renamed the group to ${quoted(system.title)}`);
+    case 'promoted':
+      return clip(`${actor} made ${names} an admin`);
+    case 'demoted':
+      return clip(`${actor} removed ${names} as admin`);
+    default:
+      return 'Group updated';
+  }
+};
+
+const emitConversation = async (conv, userIds) => {
+  const users = await usersFor([conv]);
+  for (const id of new Set(userIds.map(String))) {
+    if (memberOf(conv, id)) hub.emitToUser(id, { type: 'conversation', conversation: conversationDto(conv, id, users) });
+  }
+};
+
+// Posts a group event as a message from actorId, to everyone in the group now.
+const postSystem = async (convId, actorId, system) => {
+  const updated = await Conversation.findOneAndUpdate(
+    { _id: convId },
+    { $inc: { lastSeq: 1, lastRev: 1 } },
+    { new: true, projection: { lastSeq: 1, lastRev: 1 } }
+  );
+  const seq = updated.lastSeq;
+  const msg = await Message.create({
+    conversationId: convId,
+    seq,
+    senderId: actorId,
+    clientId: `sys-${require('crypto').randomBytes(12).toString('hex')}`,
+    type: 'system',
+    system,
+    rev: updated.lastRev,
+  });
+  const ids = [system.actorId, ...(system.targetIds || [])].filter(Boolean).map(String);
+  const users = await AppUser.find({ _id: { $in: ids } }, { sipUsername: 1, displayName: 1 }).lean();
+  const usersById = new Map(users.map((u) => [String(u._id), u]));
+  const now = new Date();
+  await Conversation.updateOne(
+    { _id: convId, $or: [{ 'lastMessage.seq': { $lt: seq } }, { lastMessage: null }] },
+    {
+      $set: {
+        lastMessage: {
+          seq,
+          senderId: actorId,
+          type: 'system',
+          preview: systemPreview(system, usersById),
+          at: now,
+          system: {
+            action: system.action,
+            actorId: system.actorId ? String(system.actorId) : undefined,
+            targetIds: (system.targetIds || []).map(String),
+            title: system.title || undefined,
+          },
+        },
+        lastActivityAt: now,
+      },
+    }
+  );
+  // The actor has seen their own event.
+  await Conversation.updateOne(
+    { _id: convId },
+    { $max: { 'members.$[me].readSeq': seq, 'members.$[me].deliveredSeq': seq } },
+    { arrayFilters: [{ 'me.userId': new mongoose.Types.ObjectId(String(actorId)) }] }
+  );
+  const conv = await Conversation.findById(convId);
+  hub.emitToUsers(conv.members.map((m) => m.userId), { type: 'message', message: messageDto(msg) });
+  return conv;
+};
+
+const cleanTitle = (title) => {
+  const t = typeof title === 'string' ? title.trim().replace(/\s+/g, ' ') : '';
+  if (!t || t.length > 64) throw new MessagingError(400, 'A group name needs 1 to 64 characters.', 'BAD_INPUT');
+  return t;
+};
+
+// App users for these phone numbers (not the caller). Every number must belong to one.
+const usersForPhones = async (userId, phones) => {
+  if (!Array.isArray(phones) || phones.length < 1 || phones.length > Conversation.MAX_GROUP_MEMBERS) {
+    throw new MessagingError(400, 'Choose at least one person.', 'BAD_INPUT');
+  }
+  const canonical = [
+    ...new Set(phones.filter((p) => typeof p === 'string' && p.length <= 32).map(canonicalUsername)),
+  ];
+  const users = await AppUser.find({ sipUsername: { $in: canonical } }, { sipUsername: 1, displayName: 1 }).lean();
+  const found = users.filter((u) => String(u._id) !== String(userId));
+  const missing = canonical.filter((p) => !users.some((u) => u.sipUsername === p));
+  if (missing.length) {
+    throw new MessagingError(
+      404,
+      missing.length === 1 ? `${missing[0]} does not use the app yet.` : `${missing.length} of these numbers do not use the app yet.`,
+      'USER_NOT_FOUND'
+    );
+  }
+  if (!found.length) throw new MessagingError(400, 'Choose at least one other person.', 'BAD_INPUT');
+  return found;
+};
+
+const loadGroup = async (userId, conversationId, { admin = false } = {}) => {
+  const conv = await loadForMember(userId, conversationId);
+  if (conv.type !== 'group') throw new MessagingError(400, 'This is not a group.', 'NOT_GROUP');
+  if (admin && memberOf(conv, userId).role !== 'admin') {
+    throw new MessagingError(403, 'Only group admins can do that.', 'NOT_ADMIN');
+  }
+  return conv;
+};
+
+const createGroup = async (userId, { title, phones } = {}) => {
+  const name = cleanTitle(title);
+  const users = await usersForPhones(userId, phones);
+  if (users.length + 1 > Conversation.MAX_GROUP_MEMBERS) {
+    throw new MessagingError(400, `Groups can have up to ${Conversation.MAX_GROUP_MEMBERS} people.`, 'TOO_MANY');
+  }
+  const conv = await Conversation.create({
+    type: 'group',
+    title: name,
+    createdBy: userId,
+    members: [{ userId, role: 'admin' }, ...users.map((u) => ({ userId: u._id }))],
+  });
+  const fresh = await postSystem(conv._id, userId, { action: 'created', actorId: userId, title: name });
+  await emitConversation(fresh, fresh.members.map((m) => m.userId));
+  const all = await usersFor([fresh]);
+  return conversationDto(fresh, userId, all);
+};
+
+const renameGroup = async (userId, conversationId, title) => {
+  const conv = await loadGroup(userId, conversationId, { admin: true });
+  const name = cleanTitle(title);
+  if (name === conv.title) return getConversation(userId, conversationId);
+  await Conversation.updateOne({ _id: conv._id }, { $set: { title: name } });
+  const fresh = await postSystem(conv._id, userId, { action: 'renamed', actorId: userId, title: name });
+  await emitConversation(fresh, fresh.members.map((m) => m.userId));
+  return conversationDto(fresh, userId, await usersFor([fresh]));
+};
+
+// New members see only what is sent from now on.
+const addMembers = async (userId, conversationId, phones) => {
+  const conv = await loadGroup(userId, conversationId, { admin: true });
+  const users = (await usersForPhones(userId, phones)).filter((u) => !memberOf(conv, u._id));
+  if (!users.length) throw new MessagingError(400, 'Everyone chosen is already in the group.', 'BAD_INPUT');
+  if (conv.members.length + users.length > Conversation.MAX_GROUP_MEMBERS) {
+    throw new MessagingError(400, `Groups can have up to ${Conversation.MAX_GROUP_MEMBERS} people.`, 'TOO_MANY');
+  }
+  const current = await Conversation.findById(conv._id, { lastSeq: 1 });
+  const from = current.lastSeq;
+  const ids = users.map((u) => u._id);
+  const pushed = await Conversation.updateOne(
+    { _id: conv._id, 'members.userId': { $nin: ids } },
+    { $push: { members: { $each: ids.map((id) => ({ userId: id, fromSeq: from, deliveredSeq: from, readSeq: from })) } } }
+  );
+  if (!pushed.modifiedCount) throw new MessagingError(409, 'The group changed. Try again.', 'CONFLICT');
+  const fresh = await postSystem(conv._id, userId, { action: 'added', actorId: userId, targetIds: ids });
+  await emitConversation(fresh, fresh.members.map((m) => m.userId));
+  return conversationDto(fresh, userId, await usersFor([fresh]));
+};
+
+// An admin removes someone, or anyone leaves (targetId is themselves). The
+// person removed keeps what is on their phone; the server gives them nothing more.
+const removeMember = async (userId, conversationId, targetId) => {
+  const leaving = String(targetId) === String(userId);
+  const conv = await loadGroup(userId, conversationId, { admin: !leaving });
+  if (!isId(String(targetId)) || !memberOf(conv, targetId)) {
+    throw new MessagingError(404, 'That person is not in this group.', 'NOT_FOUND');
+  }
+  const target = new mongoose.Types.ObjectId(String(targetId));
+  // Posted while the person is still a member, so their phone gets the line
+  // too ("Rudo removed you") before it is told they are out.
+  await postSystem(
+    conv._id,
+    userId,
+    leaving ? { action: 'left', actorId: userId } : { action: 'removed', actorId: userId, targetIds: [target] }
+  );
+  await Conversation.updateOne({ _id: conv._id }, { $pull: { members: { userId: target } } });
+  let fresh = await Conversation.findById(conv._id);
+  // A group always keeps an admin: the longest-standing member takes over.
+  if (fresh.members.length && !fresh.members.some((m) => m.role === 'admin')) {
+    await Conversation.updateOne(
+      { _id: conv._id },
+      { $set: { 'members.$[first].role': 'admin' } },
+      { arrayFilters: [{ 'first.userId': fresh.members[0].userId }] }
+    );
+  }
+  fresh = await Conversation.findById(conv._id);
+  await emitConversation(fresh, fresh.members.map((m) => m.userId));
+  hub.emitToUser(targetId, { type: 'removed', conversationId: String(conv._id) });
+  return leaving ? null : conversationDto(fresh, userId, await usersFor([fresh]));
+};
+
+const setRole = async (userId, conversationId, targetId, role) => {
+  if (role !== 'admin' && role !== 'member') throw new MessagingError(400, 'role must be admin or member.', 'BAD_INPUT');
+  const conv = await loadGroup(userId, conversationId, { admin: true });
+  const member = isId(String(targetId)) ? memberOf(conv, targetId) : null;
+  if (!member) throw new MessagingError(404, 'That person is not in this group.', 'NOT_FOUND');
+  if (member.role === role) return conversationDto(conv, userId, await usersFor([conv]));
+  if (role === 'member' && conv.members.filter((m) => m.role === 'admin').length === 1) {
+    throw new MessagingError(400, 'A group needs at least one admin.', 'LAST_ADMIN');
+  }
+  const target = new mongoose.Types.ObjectId(String(targetId));
+  await Conversation.updateOne({ _id: conv._id }, { $set: { 'members.$[t].role': role } }, { arrayFilters: [{ 't.userId': target }] });
+  const fresh = await postSystem(conv._id, userId, {
+    action: role === 'admin' ? 'promoted' : 'demoted',
+    actorId: userId,
+    targetIds: [target],
+  });
+  await emitConversation(fresh, fresh.members.map((m) => m.userId));
+  return conversationDto(fresh, userId, await usersFor([fresh]));
 };
 
 // Checks an uploaded file (already on disk at tmpPath), strips its metadata
@@ -665,10 +940,17 @@ const attachmentUrl = async (userId, attachmentId) => {
   if (!isId(attachmentId)) throw new MessagingError(404, 'File not found.', 'NOT_FOUND');
   const a = await Attachment.findById(attachmentId);
   if (!a) throw new MessagingError(404, 'File not found.', 'NOT_FOUND');
+  let conv;
   try {
-    await loadForMember(userId, String(a.conversationId));
+    conv = await loadForMember(userId, String(a.conversationId));
   } catch {
     throw new MessagingError(404, 'File not found.', 'NOT_FOUND');
+  }
+  // A member who joined a group later cannot fetch files sent before they joined.
+  const from = fromSeqOf(conv, userId);
+  if (from > 0 && String(a.uploaderId) !== String(userId)) {
+    const msg = await Message.findOne({ conversationId: conv._id, attachmentId: a._id }, { seq: 1 });
+    if (!msg || msg.seq <= from) throw new MessagingError(404, 'File not found.', 'NOT_FOUND');
   }
   return attachmentDto(a);
 };
@@ -720,6 +1002,11 @@ module.exports = {
   forwardMessage,
   updateSettings,
   searchMessages,
+  createGroup,
+  renameGroup,
+  addMembers,
+  removeMember,
+  setRole,
   markReceipt,
   matchContacts,
   contactIdsOf,

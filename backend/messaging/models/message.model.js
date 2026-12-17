@@ -12,7 +12,20 @@ const messageSchema = new mongoose.Schema(
     // Id the sending device made. A retried send with the same id returns the
     // stored message instead of creating a second one.
     clientId: { type: String, required: true, maxlength: 64 },
-    type: { type: String, enum: ['text', 'image', 'video', 'voice', 'file'], default: 'text' },
+    type: { type: String, enum: ['text', 'image', 'video', 'voice', 'file', 'system'], default: 'text' },
+    // Group events (type "system"): who did what to whom.
+    system: {
+      type: new mongoose.Schema(
+        {
+          action: { type: String, enum: ['created', 'added', 'removed', 'left', 'renamed', 'promoted', 'demoted'] },
+          actorId: mongoose.Schema.Types.ObjectId,
+          targetIds: [mongoose.Schema.Types.ObjectId],
+          title: String,
+        },
+        { _id: false }
+      ),
+      default: undefined,
+    },
     // The message text, or the caption of a photo, video or file.
     text: { type: String, maxlength: MAX_TEXT },
     attachmentId: { type: mongoose.Schema.Types.ObjectId, ref: 'Attachment', default: null },

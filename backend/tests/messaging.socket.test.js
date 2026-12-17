@@ -226,3 +226,33 @@ test('edits, reactions and deletes reach members live; "delete for me" only reac
   await new Promise((r) => setTimeout(r, 150));
   expect(wa.events.filter((e) => e.type === 'conversation')).toEqual([]);
 });
+
+test('group messages reach every member live; a removed member is told and gets nothing more', async () => {
+  const a = await newUser();
+  const b = await newUser();
+  const c = await newUser();
+  const wa = await connect(a.token);
+  const wb = await connect(b.token);
+  const wc = await connect(c.token);
+  const g = (await request(app).post('/api/messaging/conversations/group').set(a.auth).send({ title: 'Team', phones: [b.phone, c.phone] })).body.conversation;
+  for (const ws of [wb, wc]) {
+    expect((await ws.waitFor((e) => e.type === 'conversation')).conversation).toMatchObject({ id: g.id, title: 'Team', myRole: 'member' });
+  }
+  wa.emitJson({ type: 'send', conversationId: g.id, clientId: 'group-live-0001', text: 'hello team' });
+  for (const ws of [wb, wc]) {
+    expect((await ws.waitFor((e) => e.type === 'message' && e.message.text === 'hello team')).message.senderId).toBe(a.id);
+  }
+  await request(app).delete(`/api/messaging/conversations/${g.id}/members/${c.id}`).set(a.auth);
+  // c's phone gets the event line first, so it can show "… removed you".
+  const line = await wc.waitFor((e) => e.type === 'message' && e.message.system?.action === 'removed');
+  expect(line.message.system).toMatchObject({ actorId: a.id, targetIds: [c.id] });
+  expect(await wc.waitFor((e) => e.type === 'removed')).toEqual({ type: 'removed', conversationId: g.id });
+  wc.events.length = 0;
+  wa.emitJson({ type: 'send', conversationId: g.id, clientId: 'group-live-0002', text: 'only for b' });
+  await wb.waitFor((e) => e.type === 'message' && e.message.text === 'only for b');
+  await new Promise((r) => setTimeout(r, 150));
+  expect(wc.events.filter((e) => e.type === 'message')).toEqual([]);
+  // c's typing in the group is refused too.
+  wc.emitJson({ type: 'typing', conversationId: g.id, typing: true });
+  expect((await wc.waitFor((e) => e.type === 'error')).code).toBe('NOT_FOUND');
+});
