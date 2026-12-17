@@ -28,7 +28,8 @@
     "jsonwebtoken": "^9.0.3",
     "mongoose": "^8.22.0",
     "multer": "^2.0.2",
-    "paynow": "2.2.2"
+    "paynow": "2.2.2",
+    "ws": "^8.23.3"
   },
   "devDependencies": {
     "jest": "^29.7.0",

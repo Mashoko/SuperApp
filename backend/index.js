@@ -170,6 +170,7 @@ app.use('/api/admin/refunds', adminPayments.refunds);
 app.use('/api/admin', adminStaffRouter);
 app.use('/api/auth', publicStaffAuthRouter);
 app.use('/api/payments', require('./routes/payments.routes'));
+app.use('/api/messaging', require('./messaging/routes'));
 // Kept for older scripts: creates an active Catalogue editor. New accounts are
 // made from the Staff page (POST /api/admin/staff), which supports roles and invitations.
 app.post('/api/auth/register', authLimiter, requirePermission('staff.create', 'staff.roles.assign'), async (req, res) => {
@@ -1167,8 +1168,11 @@ if (require.main === module) {
   // front. Unset, Node listens on every interface, as Render needs.
   const HOST = process.env.HOST;
   const onListen = () => console.log(`Server is running on ${HOST || '*'}:${PORT}`);
-  if (HOST) app.listen(PORT, HOST, onListen);
-  else app.listen(PORT, onListen);
+  // A plain http.Server so the messaging WebSocket can share the port.
+  const server = require('http').createServer(app);
+  require('./messaging/socket').attachMessagingSocket(server);
+  if (HOST) server.listen(PORT, HOST, onListen);
+  else server.listen(PORT, onListen);
   // The KYC reminder job never starts under tests (require.main is not this file there).
   const { kycKeyAvailable } = require('./kyc/crypto');
   if (process.env.KYC_JOB_ENABLED !== 'false' && kycKeyAvailable()) {

@@ -30,6 +30,8 @@ const appUserSchema = new mongoose.Schema(
     sipUsername: { type: String, required: true, unique: true, trim: true },
     displayName: { type: String, trim: true, maxlength: 80 },
     lastSessionAt: { type: Date },
+    // When the user's last messaging connection closed.
+    lastSeenAt: { type: Date },
     kyc: { type: kycSchema, default: () => ({}) },
   },
   { timestamps: true }
