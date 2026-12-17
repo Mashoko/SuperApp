@@ -3,12 +3,14 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mvvm_sip_demo/features/messaging/data/messaging_api.dart';
 import 'package:mvvm_sip_demo/features/messaging/data/messaging_cache.dart';
 import 'package:mvvm_sip_demo/features/messaging/data/messaging_models.dart';
 import 'package:mvvm_sip_demo/features/messaging/data/messaging_socket.dart';
 import 'package:mvvm_sip_demo/features/messaging/presentation/messaging_controller.dart';
+import 'package:mvvm_sip_demo/features/messaging/presentation/views/conversation_view.dart';
 
 const me = 'aaaaaaaaaaaaaaaaaaaaaaaa';
 const peer = 'bbbbbbbbbbbbbbbbbbbbbbbb';
@@ -66,8 +68,53 @@ class FakeApi implements MessagingApi {
   @override
   Future<List<ChatConversation>> conversations() async => convs;
 
+  /// The server's change counter for convId.
+  int rev = 0;
+  int changeCalls = 0;
+  Object? reactError;
+
+  /// Replaces a stored message, as an edit, delete or reaction would.
+  ChatMessage change(int seq, Map<String, dynamic> fields) {
+    final list = server[convId]!;
+    final i = list.indexWhere((m) => m.seq == seq);
+    rev++;
+    final updated = ChatMessage.fromJson({...list[i].toJson(), ...fields, 'rev': rev});
+    list[i] = updated;
+    return updated;
+  }
+
   @override
-  Future<({List<ChatMessage> messages, bool hasMore})> messages(String conversationId,
+  Future<({List<ChatMessage> messages, bool hasMore, int rev})> changes(String conversationId, int since) async {
+    changeCalls++;
+    final list = (server[conversationId] ?? const <ChatMessage>[]).where((m) => m.rev > since).toList()
+      ..sort((a, b) => a.rev.compareTo(b.rev));
+    return (messages: list, hasMore: false, rev: rev);
+  }
+
+  @override
+  Future<ChatMessage> react(String conversationId, int seq, String? emoji) async {
+    if (reactError != null) throw reactError!;
+    return change(seq, {
+      'reactions': [if (emoji != null) {'userId': me, 'emoji': emoji}],
+    });
+  }
+
+  @override
+  Future<ChatConversation> settings(String conversationId,
+      {bool? pinned, bool? archived, bool mute = false, String? mutedUntil}) async {
+    final c = convs.firstWhere((c) => c.id == conversationId);
+    final updated = ChatConversation.fromJson({
+      ...c.toJson(),
+      if (pinned != null) 'pinnedAt': pinned ? DateTime.now().toUtc().toIso8601String() : null,
+      if (archived != null) 'archived': archived,
+      if (mute) 'mutedUntil': mutedUntil == 'always' ? '9999-12-31T00:00:00Z' : mutedUntil,
+    });
+    convs = [for (final x in convs) x.id == conversationId ? updated : x];
+    return updated;
+  }
+
+  @override
+  Future<({List<ChatMessage> messages, bool hasMore, int rev})> messages(String conversationId,
       {int? before, int? after, int limit = 50}) async {
     var list = List.of(server[conversationId] ?? const <ChatMessage>[]);
     if (after != null) {
@@ -76,7 +123,7 @@ class FakeApi implements MessagingApi {
       if (before != null) list = list.where((m) => m.seq! < before).toList();
       if (list.length > limit) list = list.sublist(list.length - limit);
     }
-    return (messages: list, hasMore: list.length == limit);
+    return (messages: list, hasMore: list.length == limit, rev: rev);
   }
 
   @override
@@ -511,5 +558,258 @@ void main() {
     expect(other.conversations, isEmpty);
     expect(other.messagesFor(convId), isEmpty);
     await other.stop();
+  });
+
+  group('edits, deletes and reactions', () {
+    ChatConversation withRev(ChatConversation c, int rev) => ChatConversation.fromJson({...c.toJson(), 'lastRev': rev});
+
+    Future<void> openWith(List<ChatMessage> messages) async {
+      api.server[convId] = messages;
+      final last = messages.last;
+      api.convs = [
+        ChatConversation.fromJson({
+          ...withRev(conv(lastSeq: messages.length, readSeq: messages.length), api.rev).toJson(),
+          'lastMessage': LastMessage(seq: last.seq!, senderId: last.senderId, preview: previewFor(last), at: last.createdAt).toJson(),
+        }),
+      ];
+      await ctrl.start();
+      await settle();
+      await ctrl.openConversation(convId);
+      await settle();
+    }
+
+    test('changes made while the app was closed are applied on the next start, from the cache too', () async {
+      await openWith([msg(1, peer, 'see you at 3'), msg(2, peer, 'bring the invoice')]);
+      await ctrl.stop();
+
+      api.change(1, {'text': 'see you at 4', 'editedAt': DateTime.now().toUtc().toIso8601String()});
+      api.change(2, {'deleted': true, 'text': null});
+      api.convs = [withRev(api.convs.single, api.rev)];
+
+      ctrl = build();
+      await ctrl.start();
+      await settle();
+      await ctrl.openConversation(convId);
+      await settle();
+      final list = ctrl.messagesFor(convId);
+      expect(list.map((m) => m.text), ['see you at 4', '']);
+      expect(list.first.editedAt, isNotNull);
+      expect(list.last.deleted, isTrue);
+      expect(previewFor(list.last), deletedPreview);
+
+      // Restart again, offline: the cache already holds the changed versions.
+      await ctrl.stop();
+      api.server[convId] = [];
+      ctrl = build();
+      await ctrl.start();
+      await settle();
+      await ctrl.openConversation(convId);
+      expect(ctrl.messagesFor(convId).first.text, 'see you at 4');
+    });
+
+    test('a live update replaces the message and the chat preview', () async {
+      await openWith([msg(1, peer, 'hello'), msg(2, peer, 'meet at 3')]);
+      final edited = api.change(2, {'text': 'meet at 4'});
+      await socket.emit({'type': 'update', 'message': edited.toJson()});
+      expect(ctrl.messagesFor(convId).last.text, 'meet at 4');
+      expect(ctrl.conversation(convId)!.lastMessage?.preview, 'meet at 4');
+    });
+
+    test('a message deleted for me disappears from every list, live or by sync', () async {
+      await openWith([msg(1, peer, 'a'), msg(2, peer, 'b'), msg(3, peer, 'c')]);
+      await socket.emit({
+        'type': 'update',
+        'message': {'id': 'id2', 'conversationId': convId, 'seq': 2, 'rev': api.rev + 1, 'hidden': true},
+      });
+      expect(ctrl.messagesFor(convId).map((m) => m.seq), [1, 3]);
+      // A later page that includes the hidden stub does not bring it back.
+      await ctrl.stop();
+      api.server[convId] = [
+        msg(1, peer, 'a'),
+        ChatMessage.fromJson({'id': 'id2', 'conversationId': convId, 'seq': 2, 'hidden': true}),
+        msg(3, peer, 'c'),
+      ];
+      ctrl = build();
+      await ctrl.start();
+      await settle();
+      await ctrl.openConversation(convId);
+      expect(ctrl.messagesFor(convId).map((m) => m.seq), [1, 3]);
+    });
+
+    test('a missed change is never skipped: only the next change number moves the counter on', () async {
+      await openWith([msg(1, peer, 'one'), msg(2, peer, 'two')]);
+      final callsBefore = api.changeCalls;
+      final first = api.change(1, {'text': 'one!'});
+      api.change(2, {'text': 'two!'}); // never arrives live
+      final third = api.change(1, {'text': 'one!!'});
+      await socket.emit({'type': 'update', 'message': first.toJson()});
+      await socket.emit({'type': 'update', 'message': third.toJson()});
+      expect(ctrl.messagesFor(convId).last.text, 'two', reason: 'the missed edit is not here yet');
+
+      // The next refresh sees the server is ahead and fetches the changes.
+      api.convs = [withRev(api.convs.single, api.rev)];
+      await ctrl.refreshConversations();
+      await settle();
+      expect(api.changeCalls, greaterThan(callsBefore));
+      expect(ctrl.messagesFor(convId).map((m) => m.text), ['one!!', 'two!']);
+    });
+
+    test('a live update for a chat that is not open does not move its counter past the cached copy', () async {
+      await openWith([msg(1, peer, 'cached text')]);
+      await ctrl.stop();
+      ctrl = build();
+      await ctrl.start();
+      await settle();
+      // Not opened this session: messages are only in the cache.
+      final edited = api.change(1, {'text': 'edited while closed'});
+      await socket.emit({'type': 'update', 'message': edited.toJson()});
+      api.server[convId] = [edited];
+      await ctrl.openConversation(convId);
+      await settle();
+      expect(ctrl.messagesFor(convId).single.text, 'edited while closed');
+    });
+
+    test('a reaction shows at once and is taken back if the server refuses it', () async {
+      await openWith([msg(1, peer, 'good news')]);
+      await ctrl.react(convId, 1, '👍');
+      expect(ctrl.messagesFor(convId).single.reactionOf(me), '👍');
+      api.reactError = MessagingApiException(400, 'This message was deleted.', 'DELETED');
+      await expectLater(ctrl.react(convId, 1, '❤️'), throwsA(isA<MessagingApiException>()));
+      expect(ctrl.messagesFor(convId).single.reactionOf(me), '👍');
+    });
+
+    test('pinned chats sort first; muted and archived chats do not count as unread', () async {
+      const other = 'dddddddddddddddddddddddd';
+      api.convs = [
+        conv(lastSeq: 3, unread: 3),
+        ChatConversation.fromJson({
+          ...conv(lastSeq: 2, unread: 2).toJson(),
+          'id': other,
+          'lastActivityAt': DateTime(2026, 12, 18).toUtc().toIso8601String(),
+        }),
+      ];
+      await ctrl.start();
+      await settle();
+      expect(ctrl.conversations.first.id, other, reason: 'newest activity first');
+      expect(ctrl.totalUnread, 5);
+      await ctrl.setPinned(convId, true);
+      expect(ctrl.conversations.first.id, convId);
+      await ctrl.setMuted(other, forever: true);
+      expect(ctrl.conversation(other)!.mutedForever, isTrue);
+      expect(ctrl.totalUnread, 3);
+      await ctrl.setArchived(convId, true);
+      expect(ctrl.totalUnread, 0);
+      expect(ctrl.archivedCount, 1);
+    });
+
+    test('a photo deleted for everyone is also removed from this phone', () async {
+      final photo = ChatMessage.fromJson({
+        ...msg(1, peer, '').toJson(),
+        'type': 'image',
+        'attachment': {'id': 'photo1aaaaaaaaaaaaaaaaaa', 'kind': 'image', 'mime': 'image/jpeg', 'size': 4},
+      });
+      await openWith([photo]);
+      final file = await ctrl.fileFor(photo.attachment!);
+      expect(await file.exists(), isTrue);
+      final deleted = api.change(1, {'deleted': true, 'attachment': null, 'type': 'image'});
+      await socket.emit({'type': 'update', 'message': deleted.toJson()});
+      await settle();
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(await file.exists(), isFalse);
+      expect(ctrl.messagesFor(convId).single.hasMedia, isFalse);
+    });
+
+    test('search finds text in cached chats that were never opened this session', () async {
+      await openWith([msg(1, peer, 'Invoice for December'), msg(2, peer, 'thanks')]);
+      await ctrl.stop();
+      ctrl = build();
+      await ctrl.start();
+      await settle();
+      final found = await ctrl.searchLocal('invoice');
+      expect(found.map((m) => m.text), ['Invoice for December']);
+      expect(await ctrl.searchLocal('i'), isEmpty);
+    });
+
+    test('sending into an unread, archived chat marks it read and brings it back', () async {
+      api.convs = [ChatConversation.fromJson({...conv(lastSeq: 2, unread: 2).toJson(), 'archived': true})];
+      await ctrl.start();
+      await settle();
+      expect(ctrl.archivedCount, 1);
+      // A forwarded message lands here without the chat being opened.
+      await socket.emit({'type': 'message', 'message': msg(3, me, 'forwarded').toJson()});
+      final c = ctrl.conversation(convId)!;
+      expect(c.unread, 0);
+      expect(c.readSeq, 3);
+      expect(c.archived, isFalse);
+    });
+  });
+
+  group('chat screen gestures (touch)', () {
+    Future<void> frames(WidgetTester tester) async {
+      for (var i = 0; i < 12; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+    }
+
+    Future<void> pumpChat(WidgetTester tester) async {
+      api.server[convId] = [msg(1, peer, 'Can you send the December invoice before Friday?')];
+      api.convs = [conv(lastSeq: 1, readSeq: 1)];
+      socket.goOnline();
+      await tester.runAsync(() async {
+        await ctrl.start();
+        await settle();
+        await ctrl.openConversation(convId);
+      });
+      await tester.pumpWidget(MaterialApp(home: ConversationView(conversationId: convId, controller: ctrl)));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await frames(tester);
+    }
+
+    testWidgets('a finger swipe right on a message starts a reply; a short one does not', (tester) async {
+      await pumpChat(tester);
+      final text = find.text('Can you send the December invoice before Friday?');
+      expect(text, findsOneWidget);
+      await tester.drag(text, const Offset(30, 0));
+      await frames(tester);
+      expect(find.text('Replying to Tendai'), findsNothing);
+      await tester.drag(text, const Offset(90, 0));
+      await frames(tester);
+      expect(find.text('Replying to Tendai'), findsOneWidget);
+    });
+
+    testWidgets('a long press on a text message opens its actions', (tester) async {
+      await pumpChat(tester);
+      await tester.longPress(find.text('Can you send the December invoice before Friday?'));
+      await frames(tester);
+      expect(find.text('Forward'), findsOneWidget);
+      expect(find.text('Copy text'), findsOneWidget);
+      expect(find.text('Edit'), findsNothing, reason: 'not my message');
+    });
+
+    testWidgets('choosing Edit puts the text in the composer, focused once the sheet has closed', (tester) async {
+      api.server[convId] = [msg(1, me, 'Invoice sent to your emial')];
+      api.convs = [conv(lastSeq: 1, readSeq: 1)];
+      // Recent, so it can still be edited.
+      api.server[convId] = [
+        ChatMessage.fromJson({...api.server[convId]!.single.toJson(), 'createdAt': DateTime.now().toUtc().toIso8601String()}),
+      ];
+      socket.goOnline();
+      await tester.runAsync(() async {
+        await ctrl.start();
+        await settle();
+        await ctrl.openConversation(convId);
+      });
+      await tester.pumpWidget(MaterialApp(home: ConversationView(conversationId: convId, controller: ctrl)));
+      await frames(tester);
+      await tester.longPress(find.text('Invoice sent to your emial'));
+      await frames(tester);
+      await tester.tap(find.text('Edit'));
+      await frames(tester);
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text('Editing message'), findsOneWidget);
+      final field = tester.widget<TextField>(find.byType(TextField));
+      expect(field.controller!.text, 'Invoice sent to your emial');
+      expect(field.focusNode!.hasFocus, isTrue);
+    });
   });
 }

@@ -59,6 +59,18 @@ class MessagingApi {
     return _decode(res);
   }
 
+  Future<Map<String, dynamic>> _send(String method, String path, [Object? body]) async {
+    final req = http.Request(method, Uri.parse('$_base$path'));
+    if (body != null) {
+      req.headers.addAll(_json);
+      req.body = jsonEncode(body);
+    }
+    final streamed = await _client.send(req).timeout(_timeout);
+    return _decode(await http.Response.fromStream(streamed).timeout(_timeout));
+  }
+
+  String _conv(String id) => '/conversations/${Uri.encodeComponent(id)}';
+
   Map<String, dynamic> _decode(http.Response res) {
     Object? body;
     try {
@@ -96,7 +108,8 @@ class MessagingApi {
   }
 
   /// Newest page, or older than [before], or newer than [after] (for sync).
-  Future<({List<ChatMessage> messages, bool hasMore})> messages(String conversationId,
+  /// [rev] is the chat's change counter when the page was read.
+  Future<({List<ChatMessage> messages, bool hasMore, int rev})> messages(String conversationId,
       {int? before, int? after, int limit = 50}) async {
     final q = <String, String>{
       'limit': '$limit',
@@ -108,7 +121,56 @@ class MessagingApi {
     return (
       messages: _list(body['messages']).map(ChatMessage.fromJson).toList(),
       hasMore: body['hasMore'] == true,
+      rev: (body['rev'] as num?)?.toInt() ?? 0,
     );
+  }
+
+  /// Messages edited, deleted, reacted to or hidden after change [since].
+  Future<({List<ChatMessage> messages, bool hasMore, int rev})> changes(String conversationId, int since) async {
+    final body = await _get('${_conv(conversationId)}/changes?since=$since');
+    return (
+      messages: _list(body['messages']).map(ChatMessage.fromJson).toList(),
+      hasMore: body['hasMore'] == true,
+      rev: (body['rev'] as num?)?.toInt() ?? since,
+    );
+  }
+
+  ChatMessage _message(Map<String, dynamic> body) => ChatMessage.fromJson(Map<String, dynamic>.from(body['message'] as Map));
+
+  Future<ChatMessage> edit(String conversationId, int seq, String text) async =>
+      _message(await _send('PATCH', '${_conv(conversationId)}/messages/$seq', {'text': text}));
+
+  /// Deletes for everyone (sender only) or hides for this user.
+  Future<ChatMessage> delete(String conversationId, int seq, {required bool forEveryone}) async =>
+      _message(await _send('DELETE', '${_conv(conversationId)}/messages/$seq${forEveryone ? '?for=everyone' : ''}'));
+
+  /// Sets this user's reaction; null removes it.
+  Future<ChatMessage> react(String conversationId, int seq, String? emoji) async =>
+      _message(await _send('PUT', '${_conv(conversationId)}/messages/$seq/reaction', {'emoji': emoji}));
+
+  Future<List<ChatMessage>> forward(
+      String conversationId, int seq, List<({String conversationId, String clientId})> targets) async {
+    final body = await _post('${_conv(conversationId)}/messages/$seq/forward', {
+      'targets': [for (final t in targets) {'conversationId': t.conversationId, 'clientId': t.clientId}],
+    });
+    return _list(body['messages']).map(ChatMessage.fromJson).toList();
+  }
+
+  /// Pin, archive or mute. [mutedUntil] is an ISO time, 'always', or null to unmute;
+  /// leave [mute] false to keep the current mute.
+  Future<ChatConversation> settings(String conversationId,
+      {bool? pinned, bool? archived, bool mute = false, String? mutedUntil}) async {
+    final body = await _send('PATCH', '${_conv(conversationId)}/settings', {
+      if (pinned != null) 'pinned': pinned,
+      if (archived != null) 'archived': archived,
+      if (mute) 'mutedUntil': mutedUntil,
+    });
+    return ChatConversation.fromJson(Map<String, dynamic>.from(body['conversation'] as Map));
+  }
+
+  Future<List<ChatMessage>> search(String query) async {
+    final body = await _get('/search?${Uri(queryParameters: {'q': query}).query}');
+    return _list(body['messages']).map(ChatMessage.fromJson).toList();
   }
 
   Future<ChatMessage> send(ChatMessage m) async {

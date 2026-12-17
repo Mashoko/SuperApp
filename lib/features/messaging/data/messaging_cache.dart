@@ -82,6 +82,15 @@ class MessagingCache {
   void saveConversations(List<ChatConversation> list) =>
       _write('conversations.json', list.map((c) => c.toJson()).toList());
 
+  /// Per conversation: the change counter this device has caught up to.
+  Future<Map<String, int>> revs() async {
+    final v = await _read('revs.json');
+    if (v is! Map) return {};
+    return {for (final e in v.entries) if (e.key is String && e.value is num) e.key as String: (e.value as num).toInt()};
+  }
+
+  void saveRevs(Map<String, int> revs) => _write('revs.json', revs);
+
   String _messagesFile(String conversationId) =>
       'messages_${conversationId.replaceAll(RegExp(r'[^A-Za-z0-9]'), '')}.json';
 

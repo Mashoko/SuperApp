@@ -47,6 +47,8 @@ class MessagingController extends ChangeNotifier with WidgetsBindingObserver {
   List<ChatConversation> _conversations = [];
   final Map<String, List<ChatMessage>> _messages = {};
   final Map<String, bool> _hasOlder = {};
+  // conversationId -> change counter (edits, deletes, reactions) caught up to.
+  final Map<String, int> _revs = {};
   final Set<String> _loadedFromCache = {};
   List<ChatMessage> _outbox = [];
   final Map<String, DateTime> _typingUntil = {}; // conversationId -> expiry
@@ -68,7 +70,11 @@ class MessagingController extends ChangeNotifier with WidgetsBindingObserver {
   /// Newest activity first.
   List<ChatConversation> get conversations => List.unmodifiable(_conversations);
 
-  int get totalUnread => _conversations.fold(0, (sum, c) => sum + c.unread);
+  /// Unread messages in chats that are neither muted nor archived.
+  int get totalUnread =>
+      _conversations.fold(0, (sum, c) => c.muted || c.archived ? sum : sum + c.unread);
+
+  int get archivedCount => _conversations.where((c) => c.archived).length;
 
   ChatConversation? conversation(String id) {
     for (final c in _conversations) {
@@ -114,6 +120,9 @@ class MessagingController extends ChangeNotifier with WidgetsBindingObserver {
     await _cache.open(userId);
     _conversations = _sorted(await _cache.conversations());
     _outbox = (await _cache.outbox()).map((m) => m.failed ? m : m.asPending()).toList();
+    _revs
+      ..clear()
+      ..addAll(await _cache.revs());
     _conversationsLoaded = _conversations.isNotEmpty;
     notifyListeners();
     _sub = _socket.events.listen(_onEvent);
@@ -139,6 +148,8 @@ class MessagingController extends ChangeNotifier with WidgetsBindingObserver {
     _conversations = [];
     _messages.clear();
     _hasOlder.clear();
+    _revs.clear();
+    _searchCorpus.clear();
     _loadedFromCache.clear();
     _outbox = [];
     _typingUntil.clear();
@@ -195,9 +206,7 @@ class MessagingController extends ChangeNotifier with WidgetsBindingObserver {
       // Anything that arrived while this device was away counts as delivered.
       for (final c in _conversations) {
         final stored = _messages[c.id];
-        if (stored != null && stored.isNotEmpty && c.lastSeq > (stored.last.seq ?? 0)) {
-          unawaited(_syncAfter(c.id));
-        }
+        if (stored != null && stored.isNotEmpty) unawaited(_catchUp(c.id).catchError((_) {}));
         _receiptIfNeeded(c, 'delivered');
       }
     } catch (e) {
@@ -225,8 +234,11 @@ class MessagingController extends ChangeNotifier with WidgetsBindingObserver {
         final page = await _api.messages(conversationId);
         _mergeStored(conversationId, page.messages);
         _hasOlder[conversationId] = page.hasMore;
+        // The page shows every message as of page.rev; older pages load fresh.
+        _setRev(conversationId, page.rev);
       } else {
         await _syncAfter(conversationId);
+        await _syncChanges(conversationId);
       }
     } catch (_) {
       // Offline: the cached messages stay on screen; the next reconnect syncs.
@@ -255,6 +267,87 @@ class MessagingController extends ChangeNotifier with WidgetsBindingObserver {
     notifyListeners();
   }
 
+  /// New messages, then edits, deletes and reactions, for a chat whose
+  /// messages are held.
+  Future<void> _catchUp(String conversationId) async {
+    final c = conversation(conversationId);
+    final stored = _messages[conversationId];
+    if (c == null || stored == null || stored.isEmpty) return;
+    if (c.lastSeq > (stored.last.seq ?? 0)) await _syncAfter(conversationId);
+    if (c.lastRev > (_revs[conversationId] ?? 0)) await _syncChanges(conversationId);
+  }
+
+  /// Applies every change since the last one this device saw.
+  Future<void> _syncChanges(String conversationId) async {
+    var since = _revs[conversationId] ?? 0;
+    for (var i = 0; i < 20; i++) {
+      final page = await _api.changes(conversationId, since);
+      _applyChanges(conversationId, page.messages);
+      _setRev(conversationId, page.rev);
+      if (!page.hasMore || page.rev <= since) break;
+      since = page.rev;
+    }
+    notifyListeners();
+  }
+
+  void _setRev(String conversationId, int rev) {
+    if (rev <= (_revs[conversationId] ?? -1)) return;
+    _revs[conversationId] = rev;
+    _cache.saveRevs(_revs);
+  }
+
+  /// Moves the change counter on only when [rev] directly follows it, so a
+  /// missed change is never skipped (the next catch-up fetches it).
+  void _advanceRev(String conversationId, int rev) {
+    final known = _revs[conversationId];
+    if (known != null && rev == known + 1) _setRev(conversationId, rev);
+  }
+
+  /// Replaces held messages with their changed versions. Hidden ones go;
+  /// changes to messages this device does not hold are not needed.
+  void _applyChanges(String conversationId, List<ChatMessage> changed) {
+    final stored = _messages[conversationId];
+    if (changed.isEmpty) return;
+    if (stored != null) {
+      final bySeq = {for (final m in stored) if (m.seq != null) m.seq!: m};
+      var dirty = false;
+      for (final m in changed) {
+        final seq = m.seq;
+        if (seq == null || !bySeq.containsKey(seq)) continue;
+        final old = bySeq[seq]!;
+        if (m.hidden) {
+          bySeq.remove(seq);
+        } else {
+          bySeq[seq] = m;
+        }
+        dirty = true;
+        // Erased by its sender: drop this phone's copy of the file too.
+        final a = old.attachment;
+        if ((m.deleted || m.hidden) && a != null) {
+          unawaited(_cache.mediaFile(a.id, name: a.name ?? '', mime: a.mime).then((f) => _cache.deleteFile(f.path)));
+        }
+      }
+      if (dirty) {
+        final list = bySeq.values.toList()..sort((a, b) => a.seq!.compareTo(b.seq!));
+        _messages[conversationId] = list;
+        _cache.saveMessages(conversationId, list);
+      }
+    }
+    _searchCorpus.remove(conversationId);
+    // Keep the chat-list preview in step with an edited or deleted last message.
+    final c = conversation(conversationId);
+    final last = c?.lastMessage;
+    if (c != null && last != null) {
+      for (final m in changed) {
+        if (m.seq == last.seq && !m.hidden) {
+          _upsertConversation(c.copyWith(
+            lastMessage: LastMessage(seq: last.seq, senderId: last.senderId, preview: previewFor(m), at: last.at, type: last.type),
+          ));
+        }
+      }
+    }
+  }
+
   /// Fetches every message newer than [from] (default: the newest one held),
   /// paging forward.
   Future<void> _syncAfter(String conversationId, {int? from}) async {
@@ -280,6 +373,10 @@ class MessagingController extends ChangeNotifier with WidgetsBindingObserver {
     final acked = <String>{};
     for (final m in incoming) {
       if (m.seq == null) continue;
+      if (m.hidden) {
+        bySeq.remove(m.seq!);
+        continue;
+      }
       bySeq[m.seq!] = m;
       if (m.senderId == _myId) acked.add(m.clientId);
     }
@@ -289,6 +386,7 @@ class MessagingController extends ChangeNotifier with WidgetsBindingObserver {
       _forgetSent(acked, incoming);
     }
     if (persist) _cache.saveMessages(conversationId, list);
+    _searchCorpus.remove(conversationId);
   }
 
   // --------------------------------------------------------------- actions
@@ -570,6 +668,125 @@ class MessagingController extends ChangeNotifier with WidgetsBindingObserver {
     _socket.send({'type': 'typing', 'conversationId': conversationId, 'typing': typing});
   }
 
+  // ---- actions on stored messages and chats. These need the server; errors
+  // (MessagingApiException) go to the caller to show.
+
+  static const editWindow = Duration(minutes: 15);
+  static const deleteWindow = Duration(hours: 48);
+  static const maxForward = 5;
+  static const maxPinned = 3;
+
+  bool canEdit(ChatMessage m) =>
+      m.senderId == _myId &&
+      m.seq != null &&
+      !m.deleted &&
+      (m.type == 'text' || m.attachment != null) &&
+      DateTime.now().difference(m.createdAt) < editWindow;
+
+  bool canDeleteForEveryone(ChatMessage m) =>
+      m.senderId == _myId && m.seq != null && !m.deleted && DateTime.now().difference(m.createdAt) < deleteWindow;
+
+  Future<void> editMessage(String conversationId, int seq, String text) async {
+    _onUpdate(await _api.edit(conversationId, seq, text));
+  }
+
+  Future<void> deleteMessage(String conversationId, int seq, {required bool forEveryone}) async {
+    _onUpdate(await _api.delete(conversationId, seq, forEveryone: forEveryone));
+  }
+
+  /// Sets (or with null removes) this user's reaction. Shown at once and
+  /// put back if the server refuses.
+  Future<void> react(String conversationId, int seq, String? emoji) async {
+    final me = _myId;
+    final stored = _messages[conversationId];
+    if (me == null || stored == null) return;
+    final i = stored.indexWhere((m) => m.seq == seq);
+    if (i < 0) return;
+    final before = stored[i];
+    final optimistic = ChatMessage.fromJson({
+      ...before.toJson(),
+      'reactions': [
+        for (final r in before.reactions)
+          if (r.userId != me) r.toJson(),
+        if (emoji != null) {'userId': me, 'emoji': emoji},
+      ],
+    });
+    _messages[conversationId] = [...stored]..[i] = optimistic;
+    notifyListeners();
+    try {
+      _onUpdate(await _api.react(conversationId, seq, emoji));
+    } catch (_) {
+      final now = _messages[conversationId];
+      final j = now?.indexWhere((m) => m.seq == seq) ?? -1;
+      if (now != null && j >= 0) _messages[conversationId] = [...now]..[j] = before;
+      notifyListeners();
+      rethrow;
+    }
+  }
+
+  /// Sends a copy of a stored message to up to [maxForward] chats.
+  Future<void> forward(String conversationId, int seq, List<String> targetIds) async {
+    final sent = await _api.forward(conversationId, seq, [
+      for (final id in targetIds) (conversationId: id, clientId: _uuid.v4()),
+    ]);
+    for (final m in sent) {
+      _onMessage(m);
+    }
+  }
+
+  Future<void> setPinned(String conversationId, bool pinned) =>
+      _settings(conversationId, () => _api.settings(conversationId, pinned: pinned));
+
+  Future<void> setArchived(String conversationId, bool archived) =>
+      _settings(conversationId, () => _api.settings(conversationId, archived: archived));
+
+  /// Mutes for [duration], forever when [forever], or unmutes when both are unset.
+  Future<void> setMuted(String conversationId, {Duration? duration, bool forever = false}) {
+    final until = forever ? 'always' : (duration == null ? null : DateTime.now().add(duration).toUtc().toIso8601String());
+    return _settings(conversationId, () => _api.settings(conversationId, mute: true, mutedUntil: until));
+  }
+
+  Future<void> _settings(String conversationId, Future<ChatConversation> Function() call) async {
+    final fresh = await call();
+    _upsertConversation(conversation(conversationId)?.withSettingsOf(fresh) ?? fresh, notify: true);
+  }
+
+  // ---- search
+
+  /// conversationId -> messages to search on this device (held or cached).
+  final Map<String, List<ChatMessage>> _searchCorpus = {};
+
+  /// Matches among the messages on this phone, newest first. Works offline.
+  Future<List<ChatMessage>> searchLocal(String query) async {
+    final q = query.trim().toLowerCase();
+    if (q.length < 2) return const [];
+    final out = <ChatMessage>[];
+    for (final c in _conversations) {
+      final corpus = _searchCorpus[c.id] ??= _messages[c.id] ?? await _cache.messages(c.id);
+      for (final m in corpus) {
+        if (!m.deleted && !m.hidden && m.text.toLowerCase().contains(q)) out.add(m);
+      }
+    }
+    out.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    return out.take(60).toList();
+  }
+
+  /// Matches across the whole history on the server.
+  Future<List<ChatMessage>> searchServer(String query) => _api.search(query.trim());
+
+  /// Loads older pages until [seq] is held (or history runs out). For
+  /// jumping to a search result or a quoted message.
+  Future<bool> ensureLoaded(String conversationId, int seq) async {
+    for (var i = 0; i < 40; i++) {
+      final stored = _messages[conversationId];
+      if (stored != null && stored.any((m) => m.seq == seq)) return true;
+      if (stored == null || stored.isEmpty || !hasOlder(conversationId)) return false;
+      if ((stored.first.seq ?? 0) < seq) return false; // hidden or missing
+      await loadOlder(conversationId);
+    }
+    return false;
+  }
+
   // ---------------------------------------------------------------- events
 
   void _onSocketStatus() {
@@ -585,7 +802,9 @@ class MessagingController extends ChangeNotifier with WidgetsBindingObserver {
       _flushOutbox();
       unawaited(refreshConversations());
       final active = _activeConversationId;
-      if (active != null) unawaited(_syncAfter(active).catchError((_) {}));
+      if (active != null) {
+        unawaited(_syncAfter(active).then((_) => _syncChanges(active)).catchError((_) {}));
+      }
     }
     notifyListeners();
   }
@@ -602,6 +821,11 @@ class MessagingController extends ChangeNotifier with WidgetsBindingObserver {
         _onTyping(ev);
       case 'presence':
         _onPresence(ev);
+      case 'update':
+        _onUpdate(ChatMessage.fromJson(Map<String, dynamic>.from(ev['message'] as Map)));
+      case 'conversation':
+        final fresh = ChatConversation.fromJson(Map<String, dynamic>.from(ev['conversation'] as Map));
+        _upsertConversation(conversation(fresh.id)?.withSettingsOf(fresh) ?? fresh, notify: true);
       case 'error':
         final clientId = ev['clientId'];
         if (clientId is String) {
@@ -617,12 +841,21 @@ class MessagingController extends ChangeNotifier with WidgetsBindingObserver {
 
   void _onStored(ChatMessage m) => _onMessage(m);
 
+  void _onUpdate(ChatMessage m) {
+    _applyChanges(m.conversationId, [m]);
+    // Only when this chat's messages are held: otherwise the cached copy has
+    // not had the change, and opening the chat must still fetch it.
+    if (_messages[m.conversationId] != null) _advanceRev(m.conversationId, m.rev);
+    notifyListeners();
+  }
+
   void _onMessage(ChatMessage m) {
     final convId = m.conversationId;
     final stored = _messages[convId];
     final highest = (stored == null || stored.isEmpty) ? null : stored.last.seq;
     if (stored != null) {
       _mergeStored(convId, [m]);
+      _advanceRev(convId, m.rev);
     } else if (m.senderId == _myId) {
       // History not loaded yet: opening the chat fetches it. Holding only this
       // message would make that sync start above it and skip older ones.
@@ -648,8 +881,11 @@ class MessagingController extends ChangeNotifier with WidgetsBindingObserver {
         lastSeq: seq,
         lastMessage: LastMessage(seq: seq, senderId: m.senderId, preview: previewFor(m), at: m.createdAt, type: m.type),
         lastActivityAt: m.createdAt,
-        unread: mine || active ? c.unread : c.unread + 1,
+        // Sending marks the chat read up to your message, as the server does.
+        unread: mine || active ? 0 : c.unread + 1,
         readSeq: mine || active ? seq : c.readSeq,
+        // A new message brings an archived chat back (the server does the same).
+        archived: false,
       );
     }
     _upsertConversation(updated);
@@ -740,7 +976,7 @@ class MessagingController extends ChangeNotifier with WidgetsBindingObserver {
   /// or receipts; receipt seqs only ever move forward.
   static ChatConversation _newerOf(ChatConversation? local, ChatConversation fresh) {
     if (local == null) return fresh;
-    final base = local.lastSeq > fresh.lastSeq ? local.copyWith(peer: fresh.peer) : fresh;
+    final base = local.lastSeq > fresh.lastSeq ? local.copyWith(peer: fresh.peer).withSettingsOf(fresh) : fresh;
     return base.copyWith(
       readSeq: local.readSeq > base.readSeq ? local.readSeq : null,
       unread: local.readSeq > base.readSeq ? (base.lastSeq - local.readSeq).clamp(0, 1 << 30) : null,
@@ -749,9 +985,15 @@ class MessagingController extends ChangeNotifier with WidgetsBindingObserver {
     );
   }
 
+  /// Pinned chats first (most recently pinned on top), then newest activity.
   static List<ChatConversation> _sorted(List<ChatConversation> list) {
     final epoch = DateTime.fromMillisecondsSinceEpoch(0);
-    return list..sort((a, b) => (b.lastActivityAt ?? epoch).compareTo(a.lastActivityAt ?? epoch));
+    return list
+      ..sort((a, b) {
+        if (a.pinned != b.pinned) return a.pinned ? -1 : 1;
+        if (a.pinned) return b.pinnedAt!.compareTo(a.pinnedAt!);
+        return (b.lastActivityAt ?? epoch).compareTo(a.lastActivityAt ?? epoch);
+      });
   }
 
   static String _describe(Object e) {

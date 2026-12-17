@@ -82,8 +82,11 @@ class LastMessage {
       };
 }
 
+const deletedPreview = 'This message was deleted';
+
 /// The chat-list preview for a message, matching the server's wording.
 String previewFor(ChatMessage m) {
+  if (m.deleted) return deletedPreview;
   final caption = m.text.trim();
   String clip(String s) => s.length > 120 ? '${s.substring(0, 119)}…' : s;
   switch (m.type) {
@@ -124,10 +127,28 @@ class ChatConversation {
     required this.peerDeliveredSeq,
     required this.peerReadSeq,
     required this.lastActivityAt,
+    this.lastRev = 0,
+    this.archived = false,
+    this.pinnedAt,
+    this.mutedUntil,
   });
 
   final String id;
   final ChatUser? peer;
+
+  /// Server change counter for edits, deletes and reactions in this chat.
+  final int lastRev;
+
+  /// This member's own settings for the chat.
+  final bool archived;
+  final DateTime? pinnedAt;
+  final DateTime? mutedUntil;
+
+  bool get pinned => pinnedAt != null;
+  bool get muted => mutedUntil != null && mutedUntil!.isAfter(DateTime.now());
+
+  /// Muted with no end ("Always").
+  bool get mutedForever => mutedUntil != null && mutedUntil!.year >= 9999;
   final int lastSeq;
   final LastMessage? lastMessage;
   final int unread;
@@ -147,6 +168,8 @@ class ChatConversation {
     int? peerDeliveredSeq,
     int? peerReadSeq,
     DateTime? lastActivityAt,
+    int? lastRev,
+    bool? archived,
   }) =>
       ChatConversation(
         id: id,
@@ -158,6 +181,27 @@ class ChatConversation {
         peerDeliveredSeq: peerDeliveredSeq ?? this.peerDeliveredSeq,
         peerReadSeq: peerReadSeq ?? this.peerReadSeq,
         lastActivityAt: lastActivityAt ?? this.lastActivityAt,
+        lastRev: lastRev ?? this.lastRev,
+        archived: archived ?? this.archived,
+        pinnedAt: pinnedAt,
+        mutedUntil: mutedUntil,
+      );
+
+  /// The same chat with this member's settings from [from].
+  ChatConversation withSettingsOf(ChatConversation from) => ChatConversation(
+        id: id,
+        peer: peer,
+        lastSeq: lastSeq,
+        lastMessage: lastMessage,
+        unread: unread,
+        readSeq: readSeq,
+        peerDeliveredSeq: peerDeliveredSeq,
+        peerReadSeq: peerReadSeq,
+        lastActivityAt: lastActivityAt,
+        lastRev: lastRev,
+        archived: from.archived,
+        pinnedAt: from.pinnedAt,
+        mutedUntil: from.mutedUntil,
       );
 
   factory ChatConversation.fromJson(Map<String, dynamic> j) => ChatConversation(
@@ -172,11 +216,19 @@ class ChatConversation {
         peerDeliveredSeq: _int(j['peerDeliveredSeq']),
         peerReadSeq: _int(j['peerReadSeq']),
         lastActivityAt: _date(j['lastActivityAt']),
+        lastRev: _int(j['lastRev']),
+        archived: j['archived'] == true,
+        pinnedAt: _date(j['pinnedAt']),
+        mutedUntil: _date(j['mutedUntil']),
       );
 
   Map<String, dynamic> toJson() => {
         'id': id,
         'peer': peer?.toJson(),
+        'lastRev': lastRev,
+        'archived': archived,
+        'pinnedAt': pinnedAt?.toUtc().toIso8601String(),
+        'mutedUntil': mutedUntil?.toUtc().toIso8601String(),
         'lastSeq': lastSeq,
         'lastMessage': lastMessage?.toJson(),
         'unread': unread,
@@ -254,6 +306,18 @@ class ChatAttachment {
       };
 }
 
+class ChatReaction {
+  const ChatReaction({required this.userId, required this.emoji});
+
+  final String userId;
+  final String emoji;
+
+  factory ChatReaction.fromJson(Map<String, dynamic> j) =>
+      ChatReaction(userId: j['userId'] as String? ?? '', emoji: j['emoji'] as String? ?? '');
+
+  Map<String, dynamic> toJson() => {'userId': userId, 'emoji': emoji};
+}
+
 /// Where an outgoing message is on its way to the other person.
 enum DeliveryState { pending, sent, delivered, read, failed }
 
@@ -274,7 +338,25 @@ class ChatMessage {
     this.localDurationMs,
     this.failed = false,
     this.error,
+    this.rev = 0,
+    this.forwarded = false,
+    this.editedAt,
+    this.deleted = false,
+    this.hidden = false,
+    this.reactions = const [],
   });
+
+  /// Server change counter at this message's last change.
+  final int rev;
+  final bool forwarded;
+  final DateTime? editedAt;
+
+  /// Deleted for everyone by its sender: no text or file any more.
+  final bool deleted;
+
+  /// Deleted by this user for themselves: never shown.
+  final bool hidden;
+  final List<ChatReaction> reactions;
 
   /// text, image, video, voice or file.
   final String type;
@@ -288,7 +370,7 @@ class ChatMessage {
   final String? localName;
   final int? localDurationMs;
 
-  bool get hasMedia => type != 'text';
+  bool get hasMedia => type != 'text' && !deleted;
 
   /// Server id; null until the server has stored the message.
   final String? id;
@@ -335,8 +417,17 @@ class ChatMessage {
         id: j['id'] as String?,
         conversationId: j['conversationId'] as String,
         seq: j['seq'] is num ? (j['seq'] as num).toInt() : null,
-        senderId: j['senderId'] as String,
-        clientId: j['clientId'] as String,
+        // A message hidden for this user arrives as a stub without these.
+        senderId: j['senderId'] as String? ?? '',
+        clientId: j['clientId'] as String? ?? '',
+        rev: _int(j['rev']),
+        forwarded: j['forwarded'] == true,
+        editedAt: _date(j['editedAt']),
+        deleted: j['deleted'] == true,
+        hidden: j['hidden'] == true,
+        reactions: j['reactions'] is List
+            ? (j['reactions'] as List).whereType<Map>().map((r) => ChatReaction.fromJson(Map<String, dynamic>.from(r))).toList()
+            : const [],
         text: j['text'] as String? ?? '',
         replyToSeq: j['replyToSeq'] is num ? (j['replyToSeq'] as num).toInt() : null,
         type: j['type'] as String? ?? 'text',
@@ -367,7 +458,34 @@ class ChatMessage {
         'createdAt': createdAt.toUtc().toIso8601String(),
         if (failed) 'failed': true,
         if (error != null) 'error': error,
+        if (rev != 0) 'rev': rev,
+        if (forwarded) 'forwarded': true,
+        if (editedAt != null) 'editedAt': editedAt!.toUtc().toIso8601String(),
+        if (deleted) 'deleted': true,
+        if (hidden) 'hidden': true,
+        if (reactions.isNotEmpty) 'reactions': [for (final r in reactions) r.toJson()],
       };
+
+  /// Reactions grouped by emoji, most used first, with whether [myId] chose it.
+  List<({String emoji, int count, bool mine})> reactionSummary(String? myId) {
+    final counts = <String, int>{};
+    final mineSet = <String>{};
+    for (final r in reactions) {
+      counts[r.emoji] = (counts[r.emoji] ?? 0) + 1;
+      if (r.userId == myId) mineSet.add(r.emoji);
+    }
+    final list = [for (final e in counts.entries) (emoji: e.key, count: e.value, mine: mineSet.contains(e.key))];
+    list.sort((a, b) => b.count.compareTo(a.count));
+    return list;
+  }
+
+  /// The emoji [userId] reacted with, if any.
+  String? reactionOf(String? userId) {
+    for (final r in reactions) {
+      if (r.userId == userId) return r.emoji;
+    }
+    return null;
+  }
 }
 
 /// Delivery state of [m] as its sender sees it in [c].
