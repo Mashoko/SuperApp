@@ -13,10 +13,12 @@ const RATE_WINDOW_MS = 10_000;
 const RATE_MAX = 60;
 const TYPING_TTL_MS = 6_000;
 
-// Tells everyone who shares a chat with userId that they came online or went offline.
-const broadcastPresence = async (userId, online, lastSeenAt = null) => {
-  const ids = await service.contactIdsOf(userId);
-  hub.emitToUsers(ids, { type: 'presence', userId: String(userId), online, lastSeenAt });
+// Tells everyone who shares a chat with userId, and may see their status
+// under the privacy settings, that they came online or went offline.
+const broadcastPresence = async (userId) => {
+  for (const { to, visible, event } of await service.presenceEventsFor(userId)) {
+    if (visible) hub.emitToUser(to, event);
+  }
 };
 
 const handlers = {
@@ -37,7 +39,8 @@ const handlers = {
   },
   async typing(ws, msg) {
     const conv = await service.loadForMember(ws.userId, msg.conversationId);
-    const others = conv.members.map((m) => m.userId).filter((id) => String(id) !== ws.userId);
+    const members = conv.members.map((m) => String(m.userId)).filter((id) => id !== ws.userId);
+    const others = await service.typingRecipients(ws.userId, members);
     hub.emitToUsers(others, {
       type: 'typing',
       conversationId: String(conv._id),
@@ -82,7 +85,7 @@ const onMessage = async (ws, raw) => {
     clearTimeout(ws.authTimer);
     const first = hub.add(user.id, ws);
     hub.send(ws, { type: 'ready', userId: user.id });
-    if (first) broadcastPresence(user.id, true).catch(() => {});
+    if (first) broadcastPresence(user.id).catch(() => {});
     return;
   }
 
@@ -110,7 +113,7 @@ const onClose = async (ws) => {
   const lastSeenAt = new Date();
   try {
     await AppUser.updateOne({ _id: ws.userId }, { $set: { lastSeenAt } });
-    await broadcastPresence(ws.userId, false, lastSeenAt);
+    await broadcastPresence(ws.userId);
   } catch {
     // Presence is best effort; the next connect corrects it.
   }

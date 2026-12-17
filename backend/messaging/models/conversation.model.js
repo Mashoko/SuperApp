@@ -1,5 +1,16 @@
 const mongoose = require('mongoose');
 
+// A member's own latest message, kept per member (see members.lastOwn).
+const ownMessageSchema = new mongoose.Schema(
+  {
+    seq: Number,
+    type: { type: String },
+    preview: String,
+    at: Date,
+  },
+  { _id: false }
+);
+
 // Per-member state. Kept inside the conversation: direct chats have two members
 // and groups are capped, so the array stays small.
 const memberSchema = new mongoose.Schema(
@@ -16,6 +27,13 @@ const memberSchema = new mongoose.Schema(
     archived: { type: Boolean, default: false },
     pinnedAt: { type: Date, default: null },
     mutedUntil: { type: Date, default: null },
+    // One-to-one chats: this member has sent at least one message here. Makes
+    // the other person one of "people I chat with" for privacy settings.
+    sent: { type: Boolean, default: false },
+    // One-to-one chats: this member's latest message when the other person
+    // blocked them. It is shown only to its sender, so it is kept here rather
+    // than in the shared lastMessage.
+    lastOwn: { type: ownMessageSchema, default: undefined },
   },
   { _id: false }
 );

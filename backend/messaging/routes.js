@@ -176,6 +176,25 @@ router.get('/attachments/:id/url', handle(async (req, res) => {
   res.json({ attachment: await service.attachmentUrl(me(req), req.params.id) });
 }));
 
+// Privacy settings and the blocked list.
+const privacyLimiter = limiter(60 * 60 * 1000, 120);
+
+router.get('/privacy', handle(async (req, res) => {
+  res.json(await service.getPrivacy(me(req)));
+}));
+
+router.patch('/privacy', privacyLimiter, handle(async (req, res) => {
+  res.json(await service.updatePrivacy(me(req), req.body || {}));
+}));
+
+router.put('/blocked/:userId', privacyLimiter, handle(async (req, res) => {
+  res.json(await service.setBlocked(me(req), req.params.userId, true));
+}));
+
+router.delete('/blocked/:userId', privacyLimiter, handle(async (req, res) => {
+  res.json(await service.setBlocked(me(req), req.params.userId, false));
+}));
+
 router.post('/contacts/match', matchLimiter, handle(async (req, res) => {
   res.json({ users: await service.matchContacts(me(req), req.body?.phones) });
 }));

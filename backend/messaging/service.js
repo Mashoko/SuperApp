@@ -6,6 +6,7 @@ const Attachment = require('./models/attachment.model');
 const hub = require('./hub');
 const storage = require('./storage');
 const media = require('./media');
+const privacy = require('./privacy');
 const { canonicalUsername } = require('../lib/phone');
 
 class MessagingError extends Error {
@@ -23,12 +24,14 @@ const CLIENT_ID = /^[A-Za-z0-9_-]{8,64}$/;
 
 const isId = (v) => typeof v === 'string' && mongoose.isValidObjectId(v) && /^[a-f0-9]{24}$/i.test(v);
 
-const publicUser = (u) => ({
+// A user as others see them. Online status and last seen only when the
+// privacy rules let this viewer see them (visible).
+const publicUser = (u, visible) => ({
   id: String(u._id),
   phone: u.sipUsername,
   displayName: u.displayName || null,
-  online: hub.isOnline(u._id),
-  lastSeenAt: u.lastSeenAt || null,
+  online: visible ? hub.isOnline(u._id) : false,
+  lastSeenAt: visible ? u.lastSeenAt || null : null,
 });
 
 // File details for members of the conversation, with a fresh signed URL.
@@ -96,7 +99,8 @@ const memberOf = (conv, userId) => conv.members.find((m) => String(m.userId) ===
 // Conversation as one member sees it.
 const fromSeqOf = (conv, userId) => memberOf(conv, userId)?.fromSeq || 0;
 
-const conversationDto = (conv, userId, usersById) => {
+// conv as userId sees it. view is privacy.viewFor(userId, usersById).
+const conversationDto = (conv, userId, usersById, view) => {
   const me = memberOf(conv, userId);
   const others = conv.members.filter((m) => String(m.userId) !== String(userId));
   const group = conv.type === 'group';
@@ -104,6 +108,17 @@ const conversationDto = (conv, userId, usersById) => {
   const peer = peerMember ? usersById.get(String(peerMember.userId)) : null;
   // In a group a message counts as delivered (or read) once every other member has it.
   const minOf = (key) => (others.length ? Math.min(...others.map((m) => m[key] || 0)) : 0);
+  // A message this user sent after being blocked is theirs alone to see.
+  const own = me?.lastOwn?.seq > (conv.lastMessage?.seq || 0) ? me.lastOwn : null;
+  // Blue ticks need both people to share read receipts. Read never shows
+  // past delivered, so a chat marked read on the server side never shows as
+  // read to someone it was not delivered to.
+  // Ticks in a one-to-one chat never go past the last message both people can
+  // see: messages sent to someone who blocked the sender stay at one tick.
+  const shared = conv.lastMessage?.seq || 0;
+  const peerDelivered = peerMember ? Math.min(peerMember.deliveredSeq || 0, shared) : 0;
+  const peerRead =
+    peerMember && view.reads(peerMember.userId) ? Math.min(peerMember.readSeq || 0, peerDelivered) : 0;
   return {
     id: String(conv._id),
     type: conv.type,
@@ -113,17 +128,23 @@ const conversationDto = (conv, userId, usersById) => {
       ? conv.members.map((m) => {
           const u = usersById.get(String(m.userId));
           return {
-            ...(u ? publicUser(u) : { id: String(m.userId), phone: '', displayName: null, online: false, lastSeenAt: null }),
+            ...(u
+              ? publicUser(u, view.presence(m.userId))
+              : { id: String(m.userId), phone: '', displayName: null, online: false, lastSeenAt: null }),
             role: m.role || 'member',
             deliveredSeq: m.deliveredSeq || 0,
             readSeq: m.readSeq || 0,
           };
         })
       : undefined,
-    peer: peer ? publicUser(peer) : null,
+    peer: peer ? publicUser(peer, view.presence(peer._id)) : null,
+    // One-to-one chats: this user blocked the other person.
+    blocked: peerMember ? view.blockedByMe(peerMember.userId) : false,
     lastSeq: conv.lastSeq,
     lastRev: conv.lastRev || 0,
-    lastMessage: conv.lastMessage?.seq
+    lastMessage: own
+      ? { seq: own.seq, senderId: String(userId), type: own.type, preview: own.preview, at: own.at }
+      : conv.lastMessage?.seq
       ? {
           seq: conv.lastMessage.seq,
           senderId: String(conv.lastMessage.senderId),
@@ -145,20 +166,25 @@ const conversationDto = (conv, userId, usersById) => {
     // Own messages advance readSeq on send, so this counts only others' messages.
     unread: Math.max(0, conv.lastSeq - (me?.readSeq || 0)),
     readSeq: me?.readSeq || 0,
-    peerDeliveredSeq: group ? minOf('deliveredSeq') : peerMember?.deliveredSeq || 0,
-    peerReadSeq: group ? minOf('readSeq') : peerMember?.readSeq || 0,
+    peerDeliveredSeq: group ? minOf('deliveredSeq') : peerDelivered,
+    peerReadSeq: group ? minOf('readSeq') : peerRead,
     archived: !!me?.archived,
     pinnedAt: me?.pinnedAt || null,
     mutedUntil: me?.mutedUntil || null,
-    lastActivityAt: conv.lastActivityAt,
+    lastActivityAt: own && own.at > conv.lastActivityAt ? own.at : conv.lastActivityAt,
   };
 };
 
 const usersFor = async (convs) => {
   const ids = new Set();
   for (const c of convs) for (const m of c.members) ids.add(String(m.userId));
-  const users = await AppUser.find({ _id: { $in: [...ids] } }, { sipUsername: 1, displayName: 1, lastSeenAt: 1 }).lean();
-  return new Map(users.map((u) => [String(u._id), u]));
+  return privacy.loadUsers([...ids]);
+};
+
+// conv as userId sees it, privacy rules applied.
+const dtoFor = async (conv, userId, users = null) => {
+  const all = users || (await usersFor([conv]));
+  return conversationDto(conv, userId, all, await privacy.viewFor(userId, all));
 };
 
 // The conversation, only when userId is a member. Anything else is "not found",
@@ -173,13 +199,13 @@ const loadForMember = async (userId, conversationId) => {
 const listConversations = async (userId) => {
   const convs = await Conversation.find({ 'members.userId': userId }).sort({ lastActivityAt: -1 }).limit(500);
   const users = await usersFor(convs);
-  return convs.map((c) => conversationDto(c, userId, users));
+  const view = await privacy.viewFor(userId, users);
+  return convs.map((c) => conversationDto(c, userId, users, view));
 };
 
 const getConversation = async (userId, conversationId) => {
   const conv = await loadForMember(userId, conversationId);
-  const users = await usersFor([conv]);
-  return conversationDto(conv, userId, users);
+  return dtoFor(conv, userId);
 };
 
 // Finds or creates the direct conversation between userId and the user with this phone number.
@@ -207,8 +233,7 @@ const openDirect = async (userId, phone) => {
       conv = await Conversation.findOne({ directKey });
     }
   }
-  const users = await usersFor([conv]);
-  return conversationDto(conv, userId, users);
+  return dtoFor(conv, userId);
 };
 
 const parseSeq = (v) => {
@@ -292,6 +317,19 @@ const sendMessage = async (userId, conversationId, { clientId, text, replyToSeq,
   }
   const reply = parseSeq(replyToSeq);
   const conv = await loadForMember(userId, conversationId);
+  // One-to-one chats: you cannot message someone you blocked, and a message to
+  // someone who blocked you reaches only your own devices (one tick, never
+  // delivered), so they are not told.
+  const peerId = conv.type === 'direct' ? conv.members.find((m) => String(m.userId) !== String(userId))?.userId : null;
+  let hiddenFrom = null;
+  if (peerId) {
+    const pair = await privacy.loadUsers([userId, peerId]);
+    const peerUser = pair.get(String(peerId));
+    if (privacy.hasBlocked(pair.get(String(userId)), peerId)) {
+      throw new MessagingError(403, `Unblock ${nameOf(peerUser)} to send a message.`, 'BLOCKED');
+    }
+    if (privacy.hasBlocked(peerUser, userId)) hiddenFrom = peerId;
+  }
 
   const existing = await Message.findOne({ senderId: userId, clientId });
   if (existing) {
@@ -345,6 +383,7 @@ const sendMessage = async (userId, conversationId, { clientId, text, replyToSeq,
       replyToSeq: reply,
       attachmentId: attachment ? attachment._id : null,
       forwarded: internal.forwarded === true,
+      hiddenFor: hiddenFrom ? [hiddenFrom] : [],
       rev: updated.lastRev,
     });
   } catch (err) {
@@ -357,21 +396,39 @@ const sendMessage = async (userId, conversationId, { clientId, text, replyToSeq,
     throw err;
   }
 
+  const preview = previewOf(type, body, attachment);
+  const meFilter = { 'me.userId': new mongoose.Types.ObjectId(String(userId)) };
+  if (hiddenFrom) {
+    // Only the sender sees it: the chat's shared last message, activity time
+    // and unread count stay as they were for the person who blocked them.
+    // Their readSeq moves past it so it never counts as unread; read never
+    // shows past delivered (see conversationDto), so no blue ticks result.
+    await Conversation.updateOne(
+      { _id: conv._id },
+      {
+        $set: { 'members.$[me].lastOwn': { seq, type, preview, at: now }, 'members.$[me].sent': true },
+        $max: { 'members.$[me].readSeq': seq, 'members.$[me].deliveredSeq': seq, 'members.$[peer].readSeq': seq },
+      },
+      { arrayFilters: [meFilter, { 'peer.userId': hiddenFrom }] }
+    );
+    const dto = messageDto(msg, attachment);
+    hub.emitToUser(userId, { type: 'message', message: dto });
+    return { message: dto, created: true };
+  }
+
   // The sender has read everything up to their own message. $max keeps a later
   // concurrent update from being undone, and seq order keeps lastMessage current.
   await Conversation.updateOne(
     { _id: conv._id, $or: [{ 'lastMessage.seq': { $lt: seq } }, { lastMessage: null }] },
-    {
-      $set: {
-        lastMessage: { seq, senderId: userId, type, preview: previewOf(type, body, attachment), at: now },
-        lastActivityAt: now,
-      },
-    }
+    { $set: { lastMessage: { seq, senderId: userId, type, preview, at: now }, lastActivityAt: now } }
   );
   await Conversation.updateOne(
     { _id: conv._id },
-    { $max: { 'members.$[me].readSeq': seq, 'members.$[me].deliveredSeq': seq } },
-    { arrayFilters: [{ 'me.userId': new mongoose.Types.ObjectId(String(userId)) }] }
+    {
+      $max: { 'members.$[me].readSeq': seq, 'members.$[me].deliveredSeq': seq },
+      ...(peerId ? { $set: { 'members.$[me].sent': true } } : {}),
+    },
+    { arrayFilters: [meFilter] }
   );
   // Archived chats come back when a new message arrives.
   await Conversation.updateOne({ _id: conv._id }, { $set: { 'members.$[].archived': false } });
@@ -404,6 +461,19 @@ const markReceipt = async (userId, conversationId, kind, seq) => {
     deliveredSeq: me.deliveredSeq,
     readSeq: me.readSeq,
   };
+  if (conv.type === 'direct') {
+    // The other person sees "read" only when both share read receipts.
+    const peer = updated.members.find((m) => String(m.userId) !== String(userId));
+    hub.emitToUser(userId, event);
+    if (peer) {
+      const users = await privacy.loadUsers([userId, peer.userId]);
+      const view = await privacy.viewFor(userId, users);
+      if (!view.blocked(peer.userId)) {
+        hub.emitToUser(peer.userId, view.reads(peer.userId) ? event : { ...event, readSeq: 0 });
+      }
+    }
+    return event;
+  }
   hub.emitToUsers(updated.members.map((m) => m.userId), event);
   return event;
 };
@@ -431,6 +501,18 @@ const loadMessage = async (userId, conversationId, seq) => {
   return { conv, msg };
 };
 
+// One-to-one chats where either person blocked the other take no edits or
+// reactions: they would reach the person who blocked.
+const assertNotBlocked = async (conv, userId) => {
+  if (conv.type !== 'direct') return;
+  const peer = conv.members.find((m) => String(m.userId) !== String(userId));
+  if (!peer) return;
+  const users = await privacy.loadUsers([userId, peer.userId]);
+  if (privacy.hasBlocked(users.get(String(userId)), peer.userId) || privacy.hasBlocked(users.get(String(peer.userId)), userId)) {
+    throw new MessagingError(403, "You can't do that in this chat.", 'BLOCKED');
+  }
+};
+
 // Sends the changed message to each member as they see it.
 const emitUpdate = (conv, msg, attachment, onlyUserId = null) => {
   const ids = onlyUserId ? [onlyUserId] : conv.members.map((m) => m.userId);
@@ -448,6 +530,7 @@ const editMessage = async (userId, conversationId, seq, text) => {
   const { conv, msg } = await loadMessage(userId, conversationId, seq);
   if (msg.type === 'system') throw NOT_CHANGEABLE();
   if (String(msg.senderId) !== String(userId)) throw new MessagingError(403, 'You can only edit your own messages.', 'FORBIDDEN');
+  await assertNotBlocked(conv, userId);
   if (msg.deletedAt) throw new MessagingError(400, 'This message was deleted.', 'DELETED');
   if (Date.now() - msg.createdAt.getTime() > EDIT_WINDOW_MS) {
     throw new MessagingError(403, 'Messages can only be edited for 15 minutes after sending.', 'EDIT_WINDOW');
@@ -531,6 +614,7 @@ const reactToMessage = async (userId, conversationId, seq, emoji) => {
   const { conv, msg } = await loadMessage(userId, conversationId, seq);
   if (msg.type === 'system') throw NOT_CHANGEABLE();
   if (msg.deletedAt) throw new MessagingError(400, 'This message was deleted.', 'DELETED');
+  await assertNotBlocked(conv, userId);
   const me = new mongoose.Types.ObjectId(String(userId));
   const rev = await nextRev(conv._id);
   await Message.updateOne({ _id: msg._id }, { $pull: { reactions: { userId: me } } });
@@ -645,8 +729,7 @@ const updateSettings = async (userId, conversationId, { pinned, archived, mutedU
         { new: true, arrayFilters: [{ 'me.userId': new mongoose.Types.ObjectId(String(userId)) }] }
       )
     : conv;
-  const users = await usersFor([updated]);
-  const dto = conversationDto(updated, userId, users);
+  const dto = await dtoFor(updated, userId);
   hub.emitToUser(userId, { type: 'conversation', conversation: dto });
   return dto;
 };
@@ -708,7 +791,7 @@ const systemPreview = (system, usersById) => {
 const emitConversation = async (conv, userIds) => {
   const users = await usersFor([conv]);
   for (const id of new Set(userIds.map(String))) {
-    if (memberOf(conv, id)) hub.emitToUser(id, { type: 'conversation', conversation: conversationDto(conv, id, users) });
+    if (memberOf(conv, id)) hub.emitToUser(id, { type: 'conversation', conversation: await dtoFor(conv, id, users) });
   }
 };
 
@@ -779,7 +862,7 @@ const usersForPhones = async (userId, phones) => {
   const canonical = [
     ...new Set(phones.filter((p) => typeof p === 'string' && p.length <= 32).map(canonicalUsername)),
   ];
-  const users = await AppUser.find({ sipUsername: { $in: canonical } }, { sipUsername: 1, displayName: 1 }).lean();
+  const users = await AppUser.find({ sipUsername: { $in: canonical } }, privacy.USER_FIELDS).lean();
   const found = users.filter((u) => String(u._id) !== String(userId));
   const missing = canonical.filter((p) => !users.some((u) => u.sipUsername === p));
   if (missing.length) {
@@ -791,6 +874,26 @@ const usersForPhones = async (userId, phones) => {
   }
   if (!found.length) throw new MessagingError(400, 'Choose at least one other person.', 'BAD_INPUT');
   return found;
+};
+
+// Each person's "Who can add me to groups" setting, and blocks either way.
+// Refuses the whole request, naming who cannot be added.
+const assertCanAdd = async (userId, users) => {
+  const adder = await AppUser.findById(userId, privacy.USER_FIELDS).lean();
+  const needTies = users.some((u) => privacy.settingsOf(u).groupAdd === 'chats');
+  const ties = needTies ? await privacy.directTies(userId) : new Map();
+  const refused = users.filter((u) => {
+    if (privacy.hasBlocked(u, userId) || privacy.hasBlocked(adder, u._id)) return true;
+    return !privacy.shares(privacy.settingsOf(u).groupAdd, ties.get(String(u._id))?.theirs);
+  });
+  if (!refused.length) return;
+  throw new MessagingError(
+    403,
+    refused.length === 1
+      ? `${nameOf(refused[0])} can't be added. Message them first.`
+      : `${refused.length} people can't be added: ${refused.map(nameOf).join(', ')}. Message them first.`,
+    'CANT_ADD'
+  );
 };
 
 const loadGroup = async (userId, conversationId, { admin = false } = {}) => {
@@ -805,6 +908,7 @@ const loadGroup = async (userId, conversationId, { admin = false } = {}) => {
 const createGroup = async (userId, { title, phones } = {}) => {
   const name = cleanTitle(title);
   const users = await usersForPhones(userId, phones);
+  await assertCanAdd(userId, users);
   if (users.length + 1 > Conversation.MAX_GROUP_MEMBERS) {
     throw new MessagingError(400, `Groups can have up to ${Conversation.MAX_GROUP_MEMBERS} people.`, 'TOO_MANY');
   }
@@ -816,8 +920,7 @@ const createGroup = async (userId, { title, phones } = {}) => {
   });
   const fresh = await postSystem(conv._id, userId, { action: 'created', actorId: userId, title: name });
   await emitConversation(fresh, fresh.members.map((m) => m.userId));
-  const all = await usersFor([fresh]);
-  return conversationDto(fresh, userId, all);
+  return dtoFor(fresh, userId);
 };
 
 const renameGroup = async (userId, conversationId, title) => {
@@ -827,7 +930,7 @@ const renameGroup = async (userId, conversationId, title) => {
   await Conversation.updateOne({ _id: conv._id }, { $set: { title: name } });
   const fresh = await postSystem(conv._id, userId, { action: 'renamed', actorId: userId, title: name });
   await emitConversation(fresh, fresh.members.map((m) => m.userId));
-  return conversationDto(fresh, userId, await usersFor([fresh]));
+  return await dtoFor(fresh, userId);
 };
 
 // New members see only what is sent from now on.
@@ -835,6 +938,7 @@ const addMembers = async (userId, conversationId, phones) => {
   const conv = await loadGroup(userId, conversationId, { admin: true });
   const users = (await usersForPhones(userId, phones)).filter((u) => !memberOf(conv, u._id));
   if (!users.length) throw new MessagingError(400, 'Everyone chosen is already in the group.', 'BAD_INPUT');
+  await assertCanAdd(userId, users);
   if (conv.members.length + users.length > Conversation.MAX_GROUP_MEMBERS) {
     throw new MessagingError(400, `Groups can have up to ${Conversation.MAX_GROUP_MEMBERS} people.`, 'TOO_MANY');
   }
@@ -848,7 +952,7 @@ const addMembers = async (userId, conversationId, phones) => {
   if (!pushed.modifiedCount) throw new MessagingError(409, 'The group changed. Try again.', 'CONFLICT');
   const fresh = await postSystem(conv._id, userId, { action: 'added', actorId: userId, targetIds: ids });
   await emitConversation(fresh, fresh.members.map((m) => m.userId));
-  return conversationDto(fresh, userId, await usersFor([fresh]));
+  return await dtoFor(fresh, userId);
 };
 
 // An admin removes someone, or anyone leaves (targetId is themselves). The
@@ -880,7 +984,7 @@ const removeMember = async (userId, conversationId, targetId) => {
   fresh = await Conversation.findById(conv._id);
   await emitConversation(fresh, fresh.members.map((m) => m.userId));
   hub.emitToUser(targetId, { type: 'removed', conversationId: String(conv._id) });
-  return leaving ? null : conversationDto(fresh, userId, await usersFor([fresh]));
+  return leaving ? null : await dtoFor(fresh, userId);
 };
 
 const setRole = async (userId, conversationId, targetId, role) => {
@@ -888,7 +992,7 @@ const setRole = async (userId, conversationId, targetId, role) => {
   const conv = await loadGroup(userId, conversationId, { admin: true });
   const member = isId(String(targetId)) ? memberOf(conv, targetId) : null;
   if (!member) throw new MessagingError(404, 'That person is not in this group.', 'NOT_FOUND');
-  if (member.role === role) return conversationDto(conv, userId, await usersFor([conv]));
+  if (member.role === role) return await dtoFor(conv, userId);
   if (role === 'member' && conv.members.filter((m) => m.role === 'admin').length === 1) {
     throw new MessagingError(400, 'A group needs at least one admin.', 'LAST_ADMIN');
   }
@@ -900,7 +1004,7 @@ const setRole = async (userId, conversationId, targetId, role) => {
     targetIds: [target],
   });
   await emitConversation(fresh, fresh.members.map((m) => m.userId));
-  return conversationDto(fresh, userId, await usersFor([fresh]));
+  return await dtoFor(fresh, userId);
 };
 
 // Checks an uploaded file (already on disk at tmpPath), strips its metadata
@@ -971,11 +1075,9 @@ const matchContacts = async (userId, phones) => {
     ),
   ];
   if (canonical.length === 0) return [];
-  const users = await AppUser.find(
-    { sipUsername: { $in: canonical }, _id: { $ne: userId } },
-    { sipUsername: 1, displayName: 1, lastSeenAt: 1 }
-  ).lean();
-  return users.map(publicUser);
+  const users = await AppUser.find({ sipUsername: { $in: canonical }, _id: { $ne: userId } }, privacy.USER_FIELDS).lean();
+  const view = await privacy.viewFor(userId, new Map(users.map((u) => [String(u._id), u])));
+  return users.map((u) => publicUser(u, view.presence(u._id)));
 };
 
 // Ids of everyone who shares a conversation with userId.
@@ -986,8 +1088,113 @@ const contactIdsOf = async (userId) => {
   return [...ids];
 };
 
+// ---- privacy settings and blocking
+
+const privacyDto = (u, blockedUsers) => ({
+  settings: privacy.settingsOf(u),
+  blocked: blockedUsers.map((b) => publicUser(b, false)),
+});
+
+const getPrivacy = async (userId) => {
+  const u = await AppUser.findById(userId, privacy.USER_FIELDS).lean();
+  const blocked = await AppUser.find({ _id: { $in: u?.messagingBlocked || [] } }, privacy.USER_FIELDS).lean();
+  return privacyDto(u, blocked);
+};
+
+// Online/offline events for everyone userId shares a chat with, each told
+// only what the privacy rules let them see (offline and no last seen otherwise).
+const presenceEventsFor = async (userId, onlyIds = null) => {
+  const ids = onlyIds || (await contactIdsOf(userId));
+  if (!ids.length) return [];
+  const users = await privacy.loadUsers([userId, ...ids]);
+  const view = await privacy.viewFor(userId, users);
+  const me = users.get(String(userId));
+  return ids.map((id) => {
+    const visible = view.presence(id);
+    return {
+      to: id,
+      visible,
+      event: {
+        type: 'presence',
+        userId: String(userId),
+        online: visible ? hub.isOnline(userId) : false,
+        lastSeenAt: visible ? me?.lastSeenAt || null : null,
+      },
+    };
+  });
+};
+
+// Tells both people what they can now see of each other.
+const refreshPresencePair = async (a, b) => {
+  for (const [from, to] of [[a, b], [b, a]]) {
+    for (const { event } of await presenceEventsFor(from, [String(to)])) hub.emitToUser(to, event);
+  }
+};
+
+const updatePrivacy = async (userId, body = {}) => {
+  const set = {};
+  if (body.lastSeen !== undefined) {
+    if (!privacy.LAST_SEEN.includes(body.lastSeen)) throw new MessagingError(400, 'lastSeen must be everyone, chats or nobody.', 'BAD_INPUT');
+    set['messagingPrivacy.lastSeen'] = body.lastSeen;
+  }
+  if (body.readReceipts !== undefined) {
+    if (typeof body.readReceipts !== 'boolean') throw new MessagingError(400, 'readReceipts must be true or false.', 'BAD_INPUT');
+    set['messagingPrivacy.readReceipts'] = body.readReceipts;
+  }
+  if (body.groupAdd !== undefined) {
+    if (!privacy.GROUP_ADD.includes(body.groupAdd)) throw new MessagingError(400, 'groupAdd must be everyone or chats.', 'BAD_INPUT');
+    set['messagingPrivacy.groupAdd'] = body.groupAdd;
+  }
+  if (!Object.keys(set).length) throw new MessagingError(400, 'Nothing to change.', 'BAD_INPUT');
+  await AppUser.updateOne({ _id: userId }, { $set: set });
+  if (set['messagingPrivacy.lastSeen'] !== undefined) {
+    // Everyone this user chats with learns at once what they may now see.
+    for (const { to, event } of await presenceEventsFor(userId)) hub.emitToUser(to, event);
+  }
+  return getPrivacy(userId);
+};
+
+// The one-to-one chat between two people, if there is one.
+const directBetween = (a, b) => Conversation.findOne({ directKey: Conversation.directKeyFor(a, b) });
+
+const setBlocked = async (userId, targetId, block) => {
+  if (!isId(String(targetId))) throw new MessagingError(404, 'User not found.', 'USER_NOT_FOUND');
+  if (String(targetId) === String(userId)) throw new MessagingError(400, 'You cannot block yourself.', 'SELF');
+  const target = await AppUser.exists({ _id: targetId });
+  if (!target) throw new MessagingError(404, 'User not found.', 'USER_NOT_FOUND');
+  const tid = new mongoose.Types.ObjectId(String(targetId));
+  if (block) {
+    const r = await AppUser.updateOne(
+      { _id: userId, [`messagingBlocked.${privacy.MAX_BLOCKED - 1}`]: { $exists: false } },
+      { $addToSet: { messagingBlocked: tid } }
+    );
+    if (!r.matchedCount) throw new MessagingError(400, `You can block up to ${privacy.MAX_BLOCKED} people.`, 'TOO_MANY');
+  } else {
+    await AppUser.updateOne({ _id: userId }, { $pull: { messagingBlocked: tid } });
+  }
+  await refreshPresencePair(userId, targetId);
+  // The blocker's own devices update the chat (composer, menu).
+  const conv = await directBetween(userId, targetId);
+  if (conv) hub.emitToUser(userId, { type: 'conversation', conversation: await dtoFor(conv, userId) });
+  return getPrivacy(userId);
+};
+
+// Of recipientIds, those who should see userId typing: nobody on either side
+// of a block.
+const typingRecipients = async (userId, recipientIds) => {
+  if (!recipientIds.length) return [];
+  const users = await privacy.loadUsers([userId, ...recipientIds]);
+  const me = users.get(String(userId));
+  return recipientIds.filter((id) => !privacy.hasBlocked(me, id) && !privacy.hasBlocked(users.get(String(id)), userId));
+};
+
 module.exports = {
   MessagingError,
+  getPrivacy,
+  updatePrivacy,
+  setBlocked,
+  presenceEventsFor,
+  typingRecipients,
   isId,
   listConversations,
   getConversation,

@@ -32,6 +32,14 @@ const appUserSchema = new mongoose.Schema(
     lastSessionAt: { type: Date },
     // When the user's last messaging connection closed.
     lastSeenAt: { type: Date },
+    // Messages privacy (see messaging/privacy.js). Missing values mean the defaults.
+    messagingPrivacy: {
+      lastSeen: { type: String, enum: ['everyone', 'chats', 'nobody'] },
+      readReceipts: { type: Boolean },
+      groupAdd: { type: String, enum: ['everyone', 'chats'] },
+    },
+    // People this user blocked in Messages.
+    messagingBlocked: { type: [mongoose.Schema.Types.ObjectId], default: undefined },
     kyc: { type: kycSchema, default: () => ({}) },
   },
   { timestamps: true }
