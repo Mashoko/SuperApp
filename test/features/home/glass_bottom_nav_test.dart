@@ -113,8 +113,8 @@ void main() {
               GlassNavQuickAction(
                   icon: Icons.send_outlined, label: 'Send', onTap: () {}),
               GlassNavQuickAction(
-                  icon: Icons.qr_code_scanner_outlined,
-                  label: 'Scan',
+                  icon: Icons.chat_bubble_outline,
+                  label: 'Messages',
                   onTap: () {}),
               GlassNavQuickAction(
                   icon: Icons.payments_outlined, label: 'Pay', onTap: () {}),
@@ -130,7 +130,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 150));
 
     expect(find.byIcon(Icons.send_outlined), findsOneWidget);
-    expect(find.byIcon(Icons.qr_code_scanner_outlined), findsOneWidget);
+    expect(find.byIcon(Icons.chat_bubble_outline), findsOneWidget);
     expect(find.byIcon(Icons.payments_outlined), findsOneWidget);
   });
 
@@ -207,6 +207,6 @@ void main() {
         ).first);
     expect(semantics.properties.label, 'Dialer');
     expect(semantics.properties.button, true);
-    expect(semantics.properties.hint, 'Long-press for quick actions (Send, Scan, Pay)');
+    expect(semantics.properties.hint, 'Long-press for quick actions (Send, Messages, Pay)');
   });
 }

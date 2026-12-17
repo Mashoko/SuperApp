@@ -13,14 +13,21 @@ import '../utils/constants.dart';
 /// cooldown ends: the server's `Retry-After` on a 429, otherwise
 /// [defaultCooldown]. A successful refresh or [clear] ends the cooldown.
 class BackendSessionService {
+  /// [sessionUrl] and [tokenKey] default to the main backend. A second
+  /// instance with its own values can hold a session for another server
+  /// (a local messaging backend in development builds).
   BackendSessionService(this._prefs,
-      {http.Client? client, DateTime Function()? now})
+      {http.Client? client,
+      DateTime Function()? now,
+      String sessionUrl = 'https://shop.ai.co.zw/api/app-auth/session',
+      String tokenKey = 'backend_app_token'})
       : _client = client ?? http.Client(),
-        _now = now ?? DateTime.now;
+        _now = now ?? DateTime.now,
+        _sessionUrl = sessionUrl,
+        _tokenKey = tokenKey;
 
-  static const String _sessionUrl =
-      'https://shop.ai.co.zw/api/app-auth/session';
-  static const String _tokenKey = 'backend_app_token';
+  final String _sessionUrl;
+  final String _tokenKey;
   static const Duration defaultCooldown = Duration(seconds: 60);
 
   final SharedPreferences _prefs;

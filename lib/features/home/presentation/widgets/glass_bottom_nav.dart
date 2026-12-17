@@ -180,7 +180,7 @@ class _GlassBottomNavState extends State<GlassBottomNav> {
                 child: Semantics(
                   label: 'Dialer',
                   button: true,
-                  hint: 'Long-press for quick actions (Send, Scan, Pay)',
+                  hint: 'Long-press for quick actions (Send, Messages, Pay)',
                   child: GestureDetector(
                     key: const Key('glass-nav-pad'),
                     onTap: _onPadTap,

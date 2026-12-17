@@ -1,0 +1,617 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/widgets.dart';
+import 'package:uuid/uuid.dart';
+
+import '../data/messaging_api.dart';
+import '../data/messaging_cache.dart';
+import '../data/messaging_models.dart';
+import '../data/messaging_socket.dart';
+
+/// State and actions for Messages.
+///
+/// The server is the source of truth: every message has a per-conversation
+/// seq, and after any reconnect the controller fetches everything above the
+/// highest seq it holds. Live socket events only make that faster.
+///
+/// Sending: a message is shown at once as pending, saved in the outbox, and
+/// sent over the socket (or REST when the socket is down). The server dedupes
+/// by clientId, so the outbox is resent after every reconnect until each
+/// message is acknowledged. Only a permanent refusal (too long, no access)
+/// marks a message failed; nothing is dropped silently.
+class MessagingController extends ChangeNotifier with WidgetsBindingObserver {
+  MessagingController({
+    required MessagingApi api,
+    required MessagingSocket socket,
+    required MessagingCache cache,
+    required Future<String?> Function() token,
+  })  : _api = api,
+        _socket = socket,
+        _cache = cache,
+        _token = token {
+    _socket.status.addListener(_onSocketStatus);
+  }
+
+  final MessagingApi _api;
+  final MessagingSocket _socket;
+  final MessagingCache _cache;
+  final Future<String?> Function() _token;
+  static const _uuid = Uuid();
+
+  String? _myId;
+  bool _started = false;
+  StreamSubscription<Map<String, dynamic>>? _sub;
+
+  List<ChatConversation> _conversations = [];
+  final Map<String, List<ChatMessage>> _messages = {};
+  final Map<String, bool> _hasOlder = {};
+  final Set<String> _loadedFromCache = {};
+  List<ChatMessage> _outbox = [];
+  final Map<String, DateTime> _typingUntil = {}; // conversationId -> expiry
+  Timer? _typingTimer;
+  Timer? _outboxRetry;
+  String? _activeConversationId;
+  bool _foreground = true;
+
+  bool _loadingConversations = false;
+  bool _conversationsLoaded = false;
+  String? _conversationsError;
+
+  String? get myId => _myId;
+  SocketStatus get connection => _socket.status.value;
+  bool get loadingConversations => _loadingConversations;
+  bool get conversationsLoaded => _conversationsLoaded;
+  String? get conversationsError => _conversationsError;
+
+  /// Newest activity first.
+  List<ChatConversation> get conversations => List.unmodifiable(_conversations);
+
+  int get totalUnread => _conversations.fold(0, (sum, c) => sum + c.unread);
+
+  ChatConversation? conversation(String id) {
+    for (final c in _conversations) {
+      if (c.id == id) return c;
+    }
+    return null;
+  }
+
+  /// Stored messages in seq order, then this conversation's pending ones.
+  List<ChatMessage> messagesFor(String conversationId) {
+    final stored = _messages[conversationId] ?? const [];
+    final pending = _outbox.where((m) => m.conversationId == conversationId);
+    return [...stored, ...pending];
+  }
+
+  bool hasOlder(String conversationId) {
+    final stored = _messages[conversationId];
+    // Seqs start at 1, so holding seq 1 means the whole history is here.
+    if (stored != null && stored.isNotEmpty && stored.first.seq == 1) return false;
+    return _hasOlder[conversationId] ?? true;
+  }
+
+  bool isTyping(String conversationId) {
+    final until = _typingUntil[conversationId];
+    return until != null && until.isAfter(DateTime.now());
+  }
+
+  // ---------------------------------------------------------------- lifecycle
+
+  /// Opens this account's cache and connects. Safe to call more than once.
+  Future<void> start() async {
+    final token = await _token();
+    final userId = token == null ? null : _userIdFromToken(token);
+    if (userId == null) return;
+    if (_started && userId == _myId) {
+      _socket.reconnectNow();
+      return;
+    }
+    if (_started) await stop();
+    _started = true;
+    _myId = userId;
+    WidgetsBinding.instance.addObserver(this);
+    await _cache.open(userId);
+    _conversations = _sorted(await _cache.conversations());
+    _outbox = (await _cache.outbox()).map((m) => m.failed ? m : m.asPending()).toList();
+    _conversationsLoaded = _conversations.isNotEmpty;
+    notifyListeners();
+    _sub = _socket.events.listen(_onEvent);
+    _socket.start();
+    unawaited(refreshConversations());
+  }
+
+  /// Disconnects and forgets the in-memory state (sign-out or account switch).
+  /// The account's cache stays on the device under its own folder.
+  Future<void> stop() async {
+    if (!_started) return;
+    _started = false;
+    WidgetsBinding.instance.removeObserver(this);
+    _socket.stop();
+    await _sub?.cancel();
+    _sub = null;
+    await _cache.flush();
+    _cache.close();
+    _myId = null;
+    _conversations = [];
+    _messages.clear();
+    _hasOlder.clear();
+    _loadedFromCache.clear();
+    _outbox = [];
+    _typingUntil.clear();
+    _activeConversationId = null;
+    _conversationsLoaded = false;
+    _conversationsError = null;
+    notifyListeners();
+  }
+
+  /// No live connection in the background: it would drain the battery and
+  /// Android stops it anyway. Messages arrive by sync on resume (and by push
+  /// once notifications are added).
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (!_started) return;
+    if (state == AppLifecycleState.resumed) {
+      _foreground = true;
+      _socket.start();
+      _socket.reconnectNow();
+      unawaited(refreshConversations());
+    } else if (state == AppLifecycleState.paused || state == AppLifecycleState.detached) {
+      _foreground = false;
+      unawaited(_cache.flush());
+      _socket.stop();
+    }
+  }
+
+  static String? _userIdFromToken(String token) {
+    try {
+      final parts = token.split('.');
+      if (parts.length != 3) return null;
+      final payload = jsonDecode(utf8.decode(base64Url.decode(base64Url.normalize(parts[1]))));
+      final sub = payload is Map ? payload['sub'] : null;
+      return sub is String && sub.isNotEmpty ? sub : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  // --------------------------------------------------------------- loading
+
+  Future<void> refreshConversations() async {
+    if (!_started) return;
+    _loadingConversations = true;
+    notifyListeners();
+    try {
+      final fresh = await _api.conversations();
+      // A live event can land while this request is in flight. Never let the
+      // older server snapshot overwrite newer local state.
+      _conversations = _sorted([for (final c in fresh) _newerOf(conversation(c.id), c)]);
+      _conversationsLoaded = true;
+      _conversationsError = null;
+      _cache.saveConversations(_conversations);
+      // Anything that arrived while this device was away counts as delivered.
+      for (final c in _conversations) {
+        final stored = _messages[c.id];
+        if (stored != null && stored.isNotEmpty && c.lastSeq > (stored.last.seq ?? 0)) {
+          unawaited(_syncAfter(c.id));
+        }
+        _receiptIfNeeded(c, 'delivered');
+      }
+    } catch (e) {
+      _conversationsError = _conversations.isEmpty ? _describe(e) : null;
+    } finally {
+      _loadingConversations = false;
+      notifyListeners();
+    }
+  }
+
+  /// Call when a chat screen opens. Shows cached messages first, then syncs.
+  Future<void> openConversation(String conversationId) async {
+    _activeConversationId = conversationId;
+    if (!_loadedFromCache.contains(conversationId)) {
+      _loadedFromCache.add(conversationId);
+      final cached = await _cache.messages(conversationId);
+      if (cached.isNotEmpty && (_messages[conversationId]?.isEmpty ?? true)) {
+        _messages[conversationId] = cached;
+        notifyListeners();
+      }
+    }
+    final stored = _messages[conversationId];
+    try {
+      if (stored == null || stored.isEmpty) {
+        final page = await _api.messages(conversationId);
+        _mergeStored(conversationId, page.messages);
+        _hasOlder[conversationId] = page.hasMore;
+      } else {
+        await _syncAfter(conversationId);
+      }
+    } catch (_) {
+      // Offline: the cached messages stay on screen; the next reconnect syncs.
+    }
+    // From here on live messages for this chat are kept in memory.
+    _messages[conversationId] ??= [];
+    markRead(conversationId);
+    notifyListeners();
+  }
+
+  void closeConversation(String conversationId) {
+    if (_activeConversationId == conversationId) _activeConversationId = null;
+  }
+
+  Future<void> loadOlder(String conversationId) async {
+    final stored = _messages[conversationId];
+    if (stored == null || stored.isEmpty || !hasOlder(conversationId)) return;
+    final oldest = stored.first.seq;
+    if (oldest == null || oldest <= 1) {
+      _hasOlder[conversationId] = false;
+      return;
+    }
+    final page = await _api.messages(conversationId, before: oldest);
+    _mergeStored(conversationId, page.messages, persist: false);
+    _hasOlder[conversationId] = page.hasMore;
+    notifyListeners();
+  }
+
+  /// Fetches every message newer than [from] (default: the newest one held),
+  /// paging forward.
+  Future<void> _syncAfter(String conversationId, {int? from}) async {
+    final stored = _messages[conversationId] ?? const [];
+    var after = from ?? (stored.isEmpty ? 0 : (stored.last.seq ?? 0));
+    for (var i = 0; i < 20; i++) {
+      final page = await _api.messages(conversationId, after: after, limit: 100);
+      _mergeStored(conversationId, page.messages);
+      if (!page.hasMore || page.messages.isEmpty) break;
+      after = page.messages.last.seq ?? after;
+    }
+    notifyListeners();
+  }
+
+  /// Adds server messages, keeping seq order and dropping duplicates. A stored
+  /// message replaces the pending outbox entry with the same clientId.
+  void _mergeStored(String conversationId, List<ChatMessage> incoming, {bool persist = true}) {
+    if (incoming.isEmpty) return;
+    final bySeq = <int, ChatMessage>{};
+    for (final m in _messages[conversationId] ?? const <ChatMessage>[]) {
+      if (m.seq != null) bySeq[m.seq!] = m;
+    }
+    final acked = <String>{};
+    for (final m in incoming) {
+      if (m.seq == null) continue;
+      bySeq[m.seq!] = m;
+      if (m.senderId == _myId) acked.add(m.clientId);
+    }
+    final list = bySeq.values.toList()..sort((a, b) => a.seq!.compareTo(b.seq!));
+    _messages[conversationId] = list;
+    if (acked.isNotEmpty) {
+      _outbox = _outbox.where((m) => !acked.contains(m.clientId)).toList();
+      _cache.saveOutbox(_outbox);
+    }
+    if (persist) _cache.saveMessages(conversationId, list);
+  }
+
+  // --------------------------------------------------------------- actions
+
+  /// Finds or creates the chat with the app user who has [phone].
+  Future<ChatConversation> startDirect(String phone) async {
+    final conv = await _api.openDirect(phone);
+    _upsertConversation(conv);
+    return conv;
+  }
+
+  Future<List<ChatUser>> matchContacts(List<String> phones) => _api.matchContacts(phones);
+
+  void sendText(String conversationId, String text, {int? replyToSeq}) {
+    final me = _myId;
+    final trimmed = text.trim();
+    if (me == null || trimmed.isEmpty) return;
+    final m = ChatMessage(
+      conversationId: conversationId,
+      senderId: me,
+      clientId: _uuid.v4(),
+      text: trimmed,
+      createdAt: DateTime.now(),
+      replyToSeq: replyToSeq,
+    );
+    _outbox = [..._outbox, m];
+    _cache.saveOutbox(_outbox);
+    notifyListeners();
+    _deliver(m);
+  }
+
+  /// Puts a failed message back in the queue.
+  void retry(String clientId) {
+    _outbox = [
+      for (final m in _outbox) m.clientId == clientId ? m.asPending() : m,
+    ];
+    _cache.saveOutbox(_outbox);
+    notifyListeners();
+    for (final m in _outbox) {
+      if (m.clientId == clientId) _deliver(m);
+    }
+  }
+
+  void discardFailed(String clientId) {
+    _outbox = _outbox.where((m) => m.clientId != clientId).toList();
+    _cache.saveOutbox(_outbox);
+    notifyListeners();
+  }
+
+  void _deliver(ChatMessage m) {
+    if (m.failed) return;
+    if (_socket.send({
+      'type': 'send',
+      'conversationId': m.conversationId,
+      'clientId': m.clientId,
+      'text': m.text,
+      if (m.replyToSeq != null) 'replyToSeq': m.replyToSeq,
+    })) {
+      return;
+    }
+    // No socket (bad network, or a proxy that blocks WebSockets): try REST.
+    unawaited(_api.send(m).then(_onStored, onError: (Object e) {
+      if (e is MessagingApiException && e.isPermanent) {
+        _markFailed(m.clientId, e.message);
+      } else {
+        _scheduleOutboxRetry();
+      }
+    }));
+  }
+
+  void _flushOutbox() {
+    for (final m in List.of(_outbox)) {
+      if (!m.failed) _deliver(m);
+    }
+  }
+
+  void _scheduleOutboxRetry() {
+    _outboxRetry ??= Timer(const Duration(seconds: 8), () {
+      _outboxRetry = null;
+      if (_started) _flushOutbox();
+    });
+  }
+
+  void _markFailed(String clientId, String reason) {
+    _outbox = [
+      for (final m in _outbox) m.clientId == clientId ? m.asFailed(reason) : m,
+    ];
+    _cache.saveOutbox(_outbox);
+    notifyListeners();
+  }
+
+  /// Tells the other person everything up to the conversation's last seq has been read.
+  void markRead(String conversationId) {
+    final c = conversation(conversationId);
+    if (c == null) return;
+    if (c.unread > 0 || c.readSeq < c.lastSeq) {
+      _upsertConversation(c.copyWith(unread: 0, readSeq: c.lastSeq), notify: true);
+      _sendReceipt(conversationId, 'read', c.lastSeq);
+    }
+  }
+
+  void _receiptIfNeeded(ChatConversation c, String kind) {
+    if (c.lastMessage == null || c.lastMessage!.senderId == _myId) return;
+    if (kind == 'delivered' && c.unread > 0) _sendReceipt(c.id, 'delivered', c.lastSeq);
+  }
+
+  void _sendReceipt(String conversationId, String kind, int seq) {
+    if (seq <= 0) return;
+    final ev = {'type': 'receipt', 'conversationId': conversationId, 'kind': kind, 'seq': seq};
+    if (!_socket.send(ev)) {
+      unawaited(_api.receipt(conversationId, kind, seq).catchError((_) {}));
+    }
+  }
+
+  DateTime? _typingSentAt;
+
+  /// Call on every keystroke with typing=true and when the text is sent or
+  /// cleared with typing=false. Sends at most one "typing" every 3 seconds.
+  void setTyping(String conversationId, bool typing) {
+    final now = DateTime.now();
+    if (typing) {
+      if (_typingSentAt != null && now.difference(_typingSentAt!) < const Duration(seconds: 3)) return;
+      _typingSentAt = now;
+    } else {
+      if (_typingSentAt == null) return;
+      _typingSentAt = null;
+    }
+    _socket.send({'type': 'typing', 'conversationId': conversationId, 'typing': typing});
+  }
+
+  // ---------------------------------------------------------------- events
+
+  void _onSocketStatus() {
+    if (_socket.status.value == SocketStatus.offline) {
+      // Without a connection nobody's presence is known: never show a stale "online".
+      _conversations = [
+        for (final c in _conversations)
+          c.peer != null && c.peer!.online ? c.copyWith(peer: c.peer!.copyWith(online: false)) : c,
+      ];
+      _typingUntil.clear();
+    }
+    if (_socket.status.value == SocketStatus.online) {
+      _flushOutbox();
+      unawaited(refreshConversations());
+      final active = _activeConversationId;
+      if (active != null) unawaited(_syncAfter(active).catchError((_) {}));
+    }
+    notifyListeners();
+  }
+
+  void _onEvent(Map<String, dynamic> ev) {
+    switch (ev['type']) {
+      case 'message':
+        _onMessage(ChatMessage.fromJson(Map<String, dynamic>.from(ev['message'] as Map)));
+      case 'ack':
+        _onStored(ChatMessage.fromJson(Map<String, dynamic>.from(ev['message'] as Map)));
+      case 'receipt':
+        _onReceipt(ev);
+      case 'typing':
+        _onTyping(ev);
+      case 'presence':
+        _onPresence(ev);
+      case 'error':
+        final clientId = ev['clientId'];
+        if (clientId is String) {
+          const permanent = {'BAD_INPUT', 'TOO_LONG', 'NOT_FOUND', 'CLIENT_ID_REUSED'};
+          if (permanent.contains(ev['code'])) {
+            _markFailed(clientId, ev['message'] as String? ?? 'Not sent.');
+          } else {
+            _scheduleOutboxRetry();
+          }
+        }
+    }
+  }
+
+  void _onStored(ChatMessage m) => _onMessage(m);
+
+  void _onMessage(ChatMessage m) {
+    final convId = m.conversationId;
+    final stored = _messages[convId];
+    final highest = (stored == null || stored.isEmpty) ? null : stored.last.seq;
+    if (stored != null) {
+      _mergeStored(convId, [m]);
+    } else {
+      // History not loaded yet: opening the chat fetches it. Holding only this
+      // message would make that sync start above it and skip older ones.
+      _outbox = _outbox.where((o) => o.clientId != m.clientId || m.senderId != _myId).toList();
+      _cache.saveOutbox(_outbox);
+    }
+    // A gap means events were missed (reconnect race): fetch what is missing.
+    if (highest != null && m.seq != null && m.seq! > highest + 1) {
+      unawaited(_syncAfter(convId, from: highest).catchError((_) {}));
+    }
+
+    final c = conversation(convId);
+    if (c == null) {
+      unawaited(refreshConversations());
+      return;
+    }
+    final mine = m.senderId == _myId;
+    final seq = m.seq ?? c.lastSeq;
+    final newer = seq > c.lastSeq;
+    final active = _activeConversationId == convId && _foreground;
+    var updated = c;
+    if (newer) {
+      updated = c.copyWith(
+        lastSeq: seq,
+        lastMessage: LastMessage(seq: seq, senderId: m.senderId, preview: m.text, at: m.createdAt),
+        lastActivityAt: m.createdAt,
+        unread: mine || active ? c.unread : c.unread + 1,
+        readSeq: mine || active ? seq : c.readSeq,
+      );
+    }
+    _upsertConversation(updated);
+    if (!mine && newer) {
+      _typingUntil.remove(convId);
+      _sendReceipt(convId, active ? 'read' : 'delivered', seq);
+    }
+    notifyListeners();
+  }
+
+  void _onReceipt(Map<String, dynamic> ev) {
+    final c = conversation(ev['conversationId'] as String? ?? '');
+    if (c == null) return;
+    final delivered = (ev['deliveredSeq'] as num?)?.toInt() ?? 0;
+    final read = (ev['readSeq'] as num?)?.toInt() ?? 0;
+    if (ev['userId'] == _myId) {
+      // Read on another of my devices.
+      if (read > c.readSeq) {
+        _upsertConversation(c.copyWith(readSeq: read, unread: (c.lastSeq - read).clamp(0, 1 << 30)));
+      }
+    } else {
+      _upsertConversation(c.copyWith(
+        peerDeliveredSeq: delivered > c.peerDeliveredSeq ? delivered : null,
+        peerReadSeq: read > c.peerReadSeq ? read : null,
+      ));
+    }
+    notifyListeners();
+  }
+
+  void _onTyping(Map<String, dynamic> ev) {
+    final convId = ev['conversationId'] as String?;
+    if (convId == null || ev['userId'] == _myId) return;
+    if (ev['typing'] == true) {
+      final ttl = (ev['ttlMs'] as num?)?.toInt() ?? 6000;
+      _typingUntil[convId] = DateTime.now().add(Duration(milliseconds: ttl));
+    } else {
+      _typingUntil.remove(convId);
+    }
+    _scheduleTypingExpiry();
+    notifyListeners();
+  }
+
+  void _scheduleTypingExpiry() {
+    _typingTimer?.cancel();
+    final now = DateTime.now();
+    _typingUntil.removeWhere((_, until) => !until.isAfter(now));
+    if (_typingUntil.isEmpty) return;
+    final next = _typingUntil.values.reduce((a, b) => a.isBefore(b) ? a : b);
+    _typingTimer = Timer(next.difference(now) + const Duration(milliseconds: 50), () {
+      _scheduleTypingExpiry();
+      notifyListeners();
+    });
+  }
+
+  void _onPresence(Map<String, dynamic> ev) {
+    final userId = ev['userId'];
+    final online = ev['online'] == true;
+    final lastSeen = ev['lastSeenAt'] is String ? DateTime.tryParse(ev['lastSeenAt'] as String)?.toLocal() : null;
+    var changed = false;
+    _conversations = [
+      for (final c in _conversations)
+        if (c.peer?.id == userId)
+          (() {
+            changed = true;
+            if (!online) _typingUntil.remove(c.id);
+            return c.copyWith(peer: c.peer!.copyWith(online: online, lastSeenAt: lastSeen));
+          })()
+        else
+          c,
+    ];
+    if (changed) notifyListeners();
+  }
+
+  void _upsertConversation(ChatConversation c, {bool notify = false}) {
+    final i = _conversations.indexWhere((x) => x.id == c.id);
+    final list = List.of(_conversations);
+    if (i >= 0) {
+      list[i] = c;
+    } else {
+      list.add(c);
+    }
+    _conversations = _sorted(list);
+    _cache.saveConversations(_conversations);
+    if (notify) notifyListeners();
+  }
+
+  /// [fresh] from the server, unless [local] has already seen later messages
+  /// or receipts; receipt seqs only ever move forward.
+  static ChatConversation _newerOf(ChatConversation? local, ChatConversation fresh) {
+    if (local == null) return fresh;
+    final base = local.lastSeq > fresh.lastSeq ? local.copyWith(peer: fresh.peer) : fresh;
+    return base.copyWith(
+      readSeq: local.readSeq > base.readSeq ? local.readSeq : null,
+      unread: local.readSeq > base.readSeq ? (base.lastSeq - local.readSeq).clamp(0, 1 << 30) : null,
+      peerDeliveredSeq: local.peerDeliveredSeq > base.peerDeliveredSeq ? local.peerDeliveredSeq : null,
+      peerReadSeq: local.peerReadSeq > base.peerReadSeq ? local.peerReadSeq : null,
+    );
+  }
+
+  static List<ChatConversation> _sorted(List<ChatConversation> list) {
+    final epoch = DateTime.fromMillisecondsSinceEpoch(0);
+    return list..sort((a, b) => (b.lastActivityAt ?? epoch).compareTo(a.lastActivityAt ?? epoch));
+  }
+
+  static String _describe(Object e) {
+    if (e is MessagingApiException) return e.message;
+    return 'Could not reach Messages. Check your connection.';
+  }
+
+  @override
+  void dispose() {
+    _socket.status.removeListener(_onSocketStatus);
+    _typingTimer?.cancel();
+    _outboxRetry?.cancel();
+    unawaited(stop());
+    super.dispose();
+  }
+}

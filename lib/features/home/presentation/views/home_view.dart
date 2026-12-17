@@ -25,6 +25,7 @@ import 'package:mvvm_sip_demo/features/home/presentation/widgets/sim_wallet/sim_
 import 'package:mvvm_sip_demo/features/home/presentation/widgets/sim_wallet/sim_wallet_data.dart';
 import 'package:mvvm_sip_demo/features/kyc/data/kyc_service.dart';
 import 'package:mvvm_sip_demo/features/kyc/presentation/kyc_notifications_view.dart';
+import 'package:mvvm_sip_demo/features/messaging/presentation/views/chats_view.dart';
 import 'package:mvvm_sip_demo/features/home/presentation/widgets/promotions_carousel.dart';
 import 'package:mvvm_sip_demo/features/profile/presentation/views/profile_view.dart';
 import 'package:mvvm_sip_demo/features/shopping/presentation/viewmodels/shopping_viewmodel.dart';
@@ -118,12 +119,11 @@ class _HomeViewState extends State<HomeView> {
           ),
         ),
         GlassNavQuickAction(
-          icon: Icons.qr_code_scanner_outlined,
-          label: 'Scan',
-          onTap: () => _openMaintenance(
-            label: 'Scan',
-            icon: Icons.qr_code_scanner_outlined,
-            color: WunzaColors.glideAccent,
+          icon: Icons.chat_bubble_outline,
+          label: 'Messages',
+          onTap: () => Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => const ChatsView()),
           ),
         ),
         GlassNavQuickAction(

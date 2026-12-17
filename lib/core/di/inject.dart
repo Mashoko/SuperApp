@@ -49,6 +49,7 @@ import '../../features/utility_bills/presentation/viewmodels/utility_bills_viewm
 import '../../services/shipping_address_service.dart';
 import '../services/proximity_sensor_gateway.dart';
 import '../../features/profile/presentation/viewmodels/profile_summary_viewmodel.dart';
+import '../../features/messaging/messaging_module.dart';
 
 final getIt = GetIt.instance;
 
@@ -148,6 +149,7 @@ Future<void> configureDependencies() async {
       () => KycStatusController(getIt<KycService>()));
   getIt<AuthedHttpClient>().onKycRestricted =
       () => getIt<KycStatusController>().markRestricted();
+  registerMessaging(getIt);
   getIt.registerLazySingleton<ShoppingService>(
       () => ShoppingService(client: getIt<AuthedHttpClient>()));
   getIt.registerLazySingleton<PostsService>(
