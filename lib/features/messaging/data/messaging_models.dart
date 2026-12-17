@@ -25,6 +25,11 @@ class ChatUser {
   String get name =>
       (displayName != null && displayName!.trim().isNotEmpty) ? displayName!.trim() : phone;
 
+  /// This user as a presence event describes them. A null [lastSeenAt] clears
+  /// it: the server sends none when privacy settings hide it.
+  ChatUser withPresence({required bool online, required DateTime? lastSeenAt}) =>
+      ChatUser(id: id, phone: phone, displayName: displayName, online: online, lastSeenAt: lastSeenAt);
+
   ChatUser copyWith({bool? online, DateTime? lastSeenAt}) => ChatUser(
         id: id,
         phone: phone,
@@ -176,6 +181,7 @@ class ChatConversation {
     this.members = const [],
     this.myRole,
     this.left = false,
+    this.blocked = false,
   });
 
   final String id;
@@ -196,6 +202,9 @@ class ChatConversation {
   /// Groups only, kept on this phone: this user was removed or left. The
   /// messages already here stay readable; nothing new arrives.
   final bool left;
+
+  /// One-to-one chats: this user blocked the other person.
+  final bool blocked;
 
   final int lastSeq;
   final LastMessage? lastMessage;
@@ -254,6 +263,7 @@ class ChatConversation {
     bool? archived,
     List<ChatMember>? members,
     bool? left,
+    bool? blocked,
   }) =>
       ChatConversation(
         id: id,
@@ -274,6 +284,7 @@ class ChatConversation {
         members: members ?? this.members,
         myRole: myRole,
         left: left ?? this.left,
+        blocked: blocked ?? this.blocked,
       );
 
   /// This chat with [from]'s per-member settings and group details (name,
@@ -297,6 +308,7 @@ class ChatConversation {
         members: from.members,
         myRole: from.myRole,
         left: from.left,
+        blocked: from.blocked,
       );
 
   factory ChatConversation.fromJson(Map<String, dynamic> j) => ChatConversation(
@@ -309,6 +321,7 @@ class ChatConversation {
             : const [],
         myRole: j['myRole'] as String?,
         left: j['left'] == true,
+        blocked: j['blocked'] == true,
         lastSeq: _int(j['lastSeq']),
         lastMessage: j['lastMessage'] is Map
             ? LastMessage.fromJson(Map<String, dynamic>.from(j['lastMessage'] as Map))
@@ -332,6 +345,7 @@ class ChatConversation {
         if (members.isNotEmpty) 'members': [for (final m in members) m.toJson()],
         if (myRole != null) 'myRole': myRole,
         if (left) 'left': true,
+        if (blocked) 'blocked': true,
         'lastRev': lastRev,
         'archived': archived,
         'pinnedAt': pinnedAt?.toUtc().toIso8601String(),
@@ -647,4 +661,32 @@ DeliveryState deliveryStateOf(ChatMessage m, ChatConversation? c) {
   if (c != null && seq <= c.peerReadSeq) return DeliveryState.read;
   if (c != null && seq <= c.peerDeliveredSeq) return DeliveryState.delivered;
   return DeliveryState.sent;
+}
+
+/// Who sees this user's online status and last seen, and the rest of their
+/// Messages privacy settings. Field values match the backend.
+class ChatPrivacy {
+  const ChatPrivacy({this.lastSeen = 'everyone', this.readReceipts = true, this.groupAdd = 'everyone', this.blocked = const []});
+
+  /// everyone, chats (people this user has messaged) or nobody.
+  final String lastSeen;
+  final bool readReceipts;
+
+  /// everyone or chats.
+  final String groupAdd;
+  final List<ChatUser> blocked;
+
+  bool isBlocked(String? userId) => blocked.any((u) => u.id == userId);
+
+  factory ChatPrivacy.fromJson(Map<String, dynamic> j) {
+    final s = j['settings'] is Map ? Map<String, dynamic>.from(j['settings'] as Map) : const <String, dynamic>{};
+    return ChatPrivacy(
+      lastSeen: s['lastSeen'] as String? ?? 'everyone',
+      readReceipts: s['readReceipts'] as bool? ?? true,
+      groupAdd: s['groupAdd'] as String? ?? 'everyone',
+      blocked: j['blocked'] is List
+          ? (j['blocked'] as List).whereType<Map>().map((u) => ChatUser.fromJson(Map<String, dynamic>.from(u))).toList()
+          : const [],
+    );
+  }
 }

@@ -11,6 +11,7 @@ import 'package:mvvm_sip_demo/features/messaging/data/messaging_socket.dart';
 import 'package:mvvm_sip_demo/features/messaging/presentation/messaging_controller.dart';
 import 'package:mvvm_sip_demo/features/messaging/presentation/views/conversation_view.dart';
 import 'package:mvvm_sip_demo/features/messaging/presentation/views/new_chat_view.dart';
+import 'package:mvvm_sip_demo/features/messaging/presentation/views/privacy_view.dart';
 
 const me = 'aaaaaaaaaaaaaaaaaaaaaaaa';
 const peer = 'bbbbbbbbbbbbbbbbbbbbbbbb';
@@ -185,6 +186,37 @@ class FakeApi implements MessagingApi {
   }
 
   String? renamedTo;
+
+  ChatPrivacy privacyState = const ChatPrivacy();
+  final privacyCalls = <Map<String, Object?>>[];
+
+  @override
+  Future<ChatPrivacy> privacy() async => privacyState;
+
+  @override
+  Future<ChatPrivacy> updatePrivacy({String? lastSeen, bool? readReceipts, String? groupAdd}) async {
+    privacyCalls.add({'lastSeen': lastSeen, 'readReceipts': readReceipts, 'groupAdd': groupAdd});
+    privacyState = ChatPrivacy(
+      lastSeen: lastSeen ?? privacyState.lastSeen,
+      readReceipts: readReceipts ?? privacyState.readReceipts,
+      groupAdd: groupAdd ?? privacyState.groupAdd,
+      blocked: privacyState.blocked,
+    );
+    return privacyState;
+  }
+
+  @override
+  Future<ChatPrivacy> setBlocked(String userId, bool blocked) async {
+    privacyCalls.add({'block': userId, 'blocked': blocked});
+    final others = privacyState.blocked.where((u) => u.id != userId).toList();
+    privacyState = ChatPrivacy(
+      lastSeen: privacyState.lastSeen,
+      readReceipts: privacyState.readReceipts,
+      groupAdd: privacyState.groupAdd,
+      blocked: blocked ? [...others, ChatUser(id: userId, phone: '+263770000002', displayName: 'Tendai')] : others,
+    );
+    return privacyState;
+  }
 
   @override
   Future<ChatConversation> renameGroup(String conversationId, String title) async {
@@ -1046,6 +1078,88 @@ void main() {
       api.convs = [groupConv()];
       await ctrl.refreshConversations();
       expect(ctrl.conversation(convId)!.left, isFalse, reason: 'the server lists it again');
+    });
+  });
+
+  group('privacy and blocking', () {
+    test('blocking makes the chat read-only and hides their status at once; unblocking restores sending', () async {
+      api.convs = [conv().copyWith(peer: ChatUser(id: peer, phone: '+263770000002', displayName: 'Tendai', online: true, lastSeenAt: DateTime(2026, 12, 17, 9)))];
+      await ctrl.start();
+      await settle();
+      expect(ctrl.canAct(convId), isTrue);
+      await ctrl.setBlocked(peer, true);
+      final c = ctrl.conversation(convId)!;
+      expect(c.blocked, isTrue);
+      expect(c.peer!.online, isFalse);
+      expect(c.peer!.lastSeenAt, isNull);
+      expect(ctrl.canAct(convId), isFalse);
+      expect(ctrl.privacy!.isBlocked(peer), isTrue);
+      await ctrl.setBlocked(peer, false);
+      expect(ctrl.conversation(convId)!.blocked, isFalse);
+      expect(ctrl.canAct(convId), isTrue);
+    });
+
+    test('a presence event without last seen clears the one shown', () async {
+      api.convs = [conv().copyWith(peer: ChatUser(id: peer, phone: '+263770000002', lastSeenAt: DateTime(2026, 12, 17, 9)))];
+      await ctrl.start();
+      await settle();
+      await socket.emit({'type': 'presence', 'userId': peer, 'online': false, 'lastSeenAt': null});
+      expect(ctrl.conversation(convId)!.peer!.lastSeenAt, isNull);
+    });
+
+    test('the blocked flag survives the cache', () {
+      final c = ChatConversation.fromJson({...conv().toJson(), 'blocked': true});
+      expect(ChatConversation.fromJson(c.toJson()).blocked, isTrue);
+      expect(ChatConversation.fromJson(conv().toJson()).blocked, isFalse);
+    });
+
+    testWidgets('a chat with someone blocked offers Unblock instead of the composer', (tester) async {
+      api.server[convId] = [msg(1, peer, 'Are you coming?')];
+      api.convs = [ChatConversation.fromJson({...conv(lastSeq: 1, readSeq: 1).toJson(), 'blocked': true})];
+      socket.goOnline();
+      await tester.runAsync(() async {
+        await ctrl.start();
+        await settle();
+        await ctrl.openConversation(convId);
+      });
+      await tester.pumpWidget(MaterialApp(home: ConversationView(conversationId: convId, controller: ctrl)));
+      for (var i = 0; i < 12; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(find.text('You blocked Tendai. Unblock them to send a message.'), findsOneWidget);
+      expect(find.byType(TextField), findsNothing);
+      expect(find.byTooltip('Voice call'), findsNothing);
+      await tester.tap(find.text('Unblock'));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(api.privacyCalls.last, {'block': peer, 'blocked': false});
+      expect(find.byType(TextField), findsOneWidget);
+    });
+
+    testWidgets('Privacy shows the settings and saves a new last-seen choice', (tester) async {
+      api.privacyState = const ChatPrivacy(readReceipts: false);
+      await tester.runAsync(() async {
+        await ctrl.start();
+        await settle();
+      });
+      await tester.pumpWidget(MaterialApp(home: PrivacyView(controller: ctrl)));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await tester.pump();
+      expect(find.text('Everyone'), findsOneWidget);
+      expect(tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value, isFalse);
+      await tester.tap(find.text('Last seen and online'));
+      for (var i = 0; i < 12; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      await tester.tap(find.text('Nobody'));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+      for (var i = 0; i < 12; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(api.privacyCalls.last['lastSeen'], 'nobody');
+      expect(find.text('Nobody'), findsOneWidget);
     });
   });
 }

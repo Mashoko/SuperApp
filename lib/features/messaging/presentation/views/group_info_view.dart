@@ -7,6 +7,7 @@ import '../messaging_controller.dart';
 import '../widgets/messaging_widgets.dart';
 import 'conversation_view.dart';
 import 'new_chat_view.dart';
+import 'privacy_view.dart';
 
 /// A group's name and members. Admins rename it, add and remove people and
 /// choose other admins; anyone can leave. Pops with `true` when the chat was
@@ -25,6 +26,13 @@ class _GroupInfoViewState extends State<GroupInfoView> {
   MessagingController get _ctrl => widget.controller;
   String get _id => widget.conversationId;
   bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    // Needed for Block or Unblock on each member.
+    if (_ctrl.privacy == null) _ctrl.loadPrivacy().catchError((_) => const ChatPrivacy());
+  }
 
   void _toast(String text) {
     ScaffoldMessenger.of(context)
@@ -116,6 +124,24 @@ class _GroupInfoViewState extends State<GroupInfoView> {
                 _message(m.user.phone);
               },
             ),
+            if (_ctrl.privacy != null)
+              _ctrl.privacy!.isBlocked(m.user.id)
+                  ? ListTile(
+                      leading: Icon(Icons.lock_open_outlined, color: c.text),
+                      title: Text('Unblock $name', style: TextStyle(color: c.text)),
+                      onTap: () {
+                        Navigator.pop(sheet);
+                        setBlockedWithToast(context, _ctrl, m.user, false);
+                      },
+                    )
+                  : ListTile(
+                      leading: Icon(Icons.block, color: c.text),
+                      title: Text('Block $name', style: TextStyle(color: c.text)),
+                      onTap: () {
+                        Navigator.pop(sheet);
+                        confirmBlock(context, _ctrl, m.user);
+                      },
+                    ),
             if (admin)
               ListTile(
                 leading: Icon(m.isAdmin ? Icons.remove_moderator_outlined : Icons.admin_panel_settings_outlined, color: c.text),

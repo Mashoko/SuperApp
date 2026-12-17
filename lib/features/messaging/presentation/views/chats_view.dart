@@ -11,6 +11,7 @@ import '../messaging_controller.dart';
 import '../widgets/messaging_widgets.dart';
 import 'conversation_view.dart';
 import 'new_chat_view.dart';
+import 'privacy_view.dart';
 
 enum _Filter { all, unread }
 
@@ -218,6 +219,14 @@ class _ChatsViewState extends State<ChatsView> {
         title: Text(widget.archived ? 'Archived' : 'Messages',
             style: TextStyle(color: c.text, fontWeight: FontWeight.w700, fontSize: 22)),
         actions: [
+          if (!widget.archived)
+            IconButton(
+              tooltip: 'Privacy',
+              icon: Icon(Icons.shield_outlined, color: c.textSecondary),
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(builder: (_) => PrivacyView(controller: _ctrl)),
+              ),
+            ),
           if (!widget.archived)
             IconButton(
               tooltip: 'New chat',

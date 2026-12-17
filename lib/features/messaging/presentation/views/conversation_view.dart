@@ -19,6 +19,7 @@ import '../widgets/messaging_widgets.dart';
 import '../widgets/voice_recorder_bar.dart';
 import 'forward_view.dart';
 import 'group_info_view.dart';
+import 'privacy_view.dart';
 import 'media_viewers.dart';
 
 /// One chat: messages newest at the bottom, a composer that stays above the
@@ -538,11 +539,27 @@ class _ConversationViewState extends State<ConversationView> {
               ),
             ),
             actions: [
-              if (peer != null && !group)
+              if (peer != null && !group && !(conv?.blocked ?? false))
                 IconButton(
                   tooltip: 'Voice call',
                   icon: Icon(Icons.call_outlined, color: c.brand),
                   onPressed: () => _call(peer),
+                ),
+              if (peer != null && !group)
+                PopupMenuButton<String>(
+                  tooltip: 'More',
+                  icon: Icon(Icons.more_vert, color: c.textSecondary),
+                  color: c.surface,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                  onSelected: (v) {
+                    if (v == 'block') confirmBlock(context, _ctrl, peer);
+                    if (v == 'unblock') setBlockedWithToast(context, _ctrl, peer, false);
+                  },
+                  itemBuilder: (_) => [
+                    (conv?.blocked ?? false)
+                        ? PopupMenuItem(value: 'unblock', child: Text('Unblock ${peer.name}', style: TextStyle(color: c.text)))
+                        : PopupMenuItem(value: 'block', child: Text('Block ${peer.name}', style: TextStyle(color: c.error))),
+                  ],
                 ),
               const SizedBox(width: 4),
             ],
@@ -553,6 +570,8 @@ class _ConversationViewState extends State<ConversationView> {
               Expanded(child: _messageList(conv, messages)),
               if (conv != null && conv.left)
                 _leftBar()
+              else if (conv != null && conv.blocked && peer != null)
+                _blockedBar(peer)
               else ...[
                 if (_editing != null) _editBar() else if (_replyTo != null) _replyBar(conv),
                 _composer(),
@@ -701,6 +720,38 @@ class _ConversationViewState extends State<ConversationView> {
             onPressed: () => setState(() => _replyTo = null),
           ),
         ],
+      ),
+    );
+  }
+
+  /// Shown instead of the composer in a chat with someone this user blocked.
+  Widget _blockedBar(ChatUser peer) {
+    final c = context.colors;
+    return Container(
+      decoration: BoxDecoration(color: c.surface, border: Border(top: BorderSide(color: c.border, width: 0.5))),
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 10, 8, 10),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text('You blocked ${peer.name}. Unblock them to send a message.',
+                    style: TextStyle(fontSize: 14, color: c.textSecondary, height: 1.35)),
+              ),
+              const SizedBox(width: 8),
+              TextButton(
+                onPressed: () => setBlockedWithToast(context, _ctrl, peer, false),
+                style: TextButton.styleFrom(
+                  foregroundColor: c.brand,
+                  minimumSize: const Size(0, 44),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                ),
+                child: const Text('Unblock'),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

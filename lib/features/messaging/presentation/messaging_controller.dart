@@ -705,8 +705,45 @@ class MessagingController extends ChangeNotifier with WidgetsBindingObserver {
   static const maxPinned = 3;
 
   /// False for a group this user has left or was removed from: the messages
-  /// stay readable, but the server refuses any change.
-  bool canAct(String conversationId) => !(conversation(conversationId)?.left ?? false);
+  /// stay readable, but the server refuses any change. Also false for a
+  /// one-to-one chat with someone this user blocked.
+  bool canAct(String conversationId) {
+    final c = conversation(conversationId);
+    return !(c?.left ?? false) && !(c?.blocked ?? false);
+  }
+
+  // ---- privacy and blocking
+
+  ChatPrivacy? _privacy;
+
+  /// The last privacy settings loaded, or null before [loadPrivacy].
+  ChatPrivacy? get privacy => _privacy;
+
+  Future<ChatPrivacy> loadPrivacy() async {
+    _privacy = await _api.privacy();
+    notifyListeners();
+    return _privacy!;
+  }
+
+  Future<void> updatePrivacy({String? lastSeen, bool? readReceipts, String? groupAdd}) async {
+    _privacy = await _api.updatePrivacy(lastSeen: lastSeen, readReceipts: readReceipts, groupAdd: groupAdd);
+    notifyListeners();
+  }
+
+  /// Blocks or unblocks [userId]; their one-to-one chat with this user, if
+  /// any, updates at once.
+  Future<void> setBlocked(String userId, bool blocked) async {
+    _privacy = await _api.setBlocked(userId, blocked);
+    for (final c in _conversations) {
+      if (!c.isGroup && c.peer?.id == userId && c.blocked != blocked) {
+        _upsertConversation(
+          c.copyWith(blocked: blocked, peer: blocked ? c.peer!.withPresence(online: false, lastSeenAt: null) : null),
+        );
+      }
+    }
+    if (blocked) _typingUntil.removeWhere((k, _) => k.endsWith(' $userId'));
+    notifyListeners();
+  }
 
   bool canEdit(ChatMessage m) =>
       canAct(m.conversationId) &&
@@ -1079,14 +1116,14 @@ class MessagingController extends ChangeNotifier with WidgetsBindingObserver {
             changed = true;
             return c.copyWith(members: [
               for (final m in c.members)
-                m.user.id == userId ? m.copyWith(user: m.user.copyWith(online: online, lastSeenAt: lastSeen)) : m,
+                m.user.id == userId ? m.copyWith(user: m.user.withPresence(online: online, lastSeenAt: lastSeen)) : m,
             ]);
           })()
         else if (c.peer?.id == userId)
           (() {
             changed = true;
             if (!online) _typingUntil.remove('${c.id} $userId');
-            return c.copyWith(peer: c.peer!.copyWith(online: online, lastSeenAt: lastSeen));
+            return c.copyWith(peer: c.peer!.withPresence(online: online, lastSeenAt: lastSeen));
           })()
         else
           c,

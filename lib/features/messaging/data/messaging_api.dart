@@ -187,6 +187,19 @@ class MessagingApi {
   Future<ChatConversation> setRole(String conversationId, String userId, String role) async =>
       _conversationOf(await _send('PATCH', '${_conv(conversationId)}/members/${Uri.encodeComponent(userId)}', {'role': role}))!;
 
+  Future<ChatPrivacy> privacy() async => ChatPrivacy.fromJson(await _get('/privacy'));
+
+  /// Changes only the settings given.
+  Future<ChatPrivacy> updatePrivacy({String? lastSeen, bool? readReceipts, String? groupAdd}) async =>
+      ChatPrivacy.fromJson(await _send('PATCH', '/privacy', {
+        if (lastSeen != null) 'lastSeen': lastSeen,
+        if (readReceipts != null) 'readReceipts': readReceipts,
+        if (groupAdd != null) 'groupAdd': groupAdd,
+      }));
+
+  Future<ChatPrivacy> setBlocked(String userId, bool blocked) async =>
+      ChatPrivacy.fromJson(await _send(blocked ? 'PUT' : 'DELETE', '/blocked/${Uri.encodeComponent(userId)}'));
+
   Future<List<ChatMessage>> search(String query) async {
     final body = await _get('/search?${Uri(queryParameters: {'q': query}).query}');
     return _list(body['messages']).map(ChatMessage.fromJson).toList();
