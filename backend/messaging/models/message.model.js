@@ -17,12 +17,32 @@ const messageSchema = new mongoose.Schema(
     text: { type: String, maxlength: MAX_TEXT },
     attachmentId: { type: mongoose.Schema.Types.ObjectId, ref: 'Attachment', default: null },
     replyToSeq: { type: Number, default: null },
+    forwarded: { type: Boolean, default: false },
+    editedAt: { type: Date, default: null },
+    // "Delete for everyone": text and file are erased, a tombstone stays so
+    // seq order and reply quotes still line up.
+    deletedAt: { type: Date, default: null },
+    // "Delete for me": members who no longer see this message.
+    hiddenFor: { type: [mongoose.Schema.Types.ObjectId], default: undefined },
+    reactions: {
+      type: [
+        new mongoose.Schema(
+          { userId: { type: mongoose.Schema.Types.ObjectId, required: true }, emoji: { type: String, required: true }, at: Date },
+          { _id: false }
+        ),
+      ],
+      default: undefined,
+    },
+    // Conversation-wide change counter at the last change to this message
+    // (create, edit, delete, reaction). Devices catch up with "rev greater than".
+    rev: { type: Number, default: 0 },
   },
   { timestamps: true }
 );
 
 messageSchema.index({ conversationId: 1, seq: 1 }, { unique: true });
 messageSchema.index({ senderId: 1, clientId: 1 }, { unique: true });
+messageSchema.index({ conversationId: 1, rev: 1 });
 
 messageSchema.statics.MAX_TEXT = MAX_TEXT;
 

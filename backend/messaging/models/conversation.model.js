@@ -36,6 +36,8 @@ const conversationSchema = new mongoose.Schema(
     members: { type: [memberSchema], required: true },
     // Last seq handed out. Messages get lastSeq + 1, allocated atomically.
     lastSeq: { type: Number, default: 0, min: 0 },
+    // Last change counter handed out (see Message.rev).
+    lastRev: { type: Number, default: 0, min: 0 },
     lastMessage: { type: lastMessageSchema, default: null },
     lastActivityAt: { type: Date, default: Date.now },
   },

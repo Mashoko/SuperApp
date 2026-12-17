@@ -26,6 +26,9 @@ const generalLimiter = limiter(60 * 1000, 300);
 const sendLimiter = limiter(60 * 1000, 60);
 const matchLimiter = limiter(60 * 60 * 1000, 20);
 const uploadLimiter = limiter(60 * 60 * 1000, 120);
+const actionLimiter = limiter(60 * 1000, 120);
+const forwardLimiter = limiter(60 * 1000, 20);
+const searchLimiter = limiter(60 * 1000, 60);
 
 router.use(requireAppUser, generalLimiter);
 
@@ -78,6 +81,39 @@ router.post('/conversations/:id/messages', sendLimiter, handle(async (req, res) 
     attachmentId,
   });
   res.status(created ? 201 : 200).json({ message });
+}));
+
+router.get('/conversations/:id/changes', handle(async (req, res) => {
+  const { since, limit } = req.query;
+  res.json(await service.getChanges(me(req), req.params.id, { since, limit }));
+}));
+
+router.patch('/conversations/:id/settings', actionLimiter, handle(async (req, res) => {
+  const { pinned, archived, mutedUntil } = req.body || {};
+  res.json({ conversation: await service.updateSettings(me(req), req.params.id, { pinned, archived, mutedUntil }) });
+}));
+
+router.patch('/conversations/:id/messages/:seq', actionLimiter, handle(async (req, res) => {
+  res.json({ message: await service.editMessage(me(req), req.params.id, req.params.seq, req.body?.text) });
+}));
+
+// ?for=everyone erases the message for all members (sender only); the default
+// hides it from the caller's own devices.
+router.delete('/conversations/:id/messages/:seq', actionLimiter, handle(async (req, res) => {
+  const fn = req.query.for === 'everyone' ? service.deleteForEveryone : service.hideMessage;
+  res.json({ message: await fn(me(req), req.params.id, req.params.seq) });
+}));
+
+router.put('/conversations/:id/messages/:seq/reaction', actionLimiter, handle(async (req, res) => {
+  res.json({ message: await service.reactToMessage(me(req), req.params.id, req.params.seq, req.body?.emoji) });
+}));
+
+router.post('/conversations/:id/messages/:seq/forward', forwardLimiter, handle(async (req, res) => {
+  res.json({ messages: await service.forwardMessage(me(req), req.params.id, req.params.seq, req.body?.targets) });
+}));
+
+router.get('/search', searchLimiter, handle(async (req, res) => {
+  res.json({ messages: await service.searchMessages(me(req), req.query.q) });
 }));
 
 router.post('/conversations/:id/receipts', handle(async (req, res) => {

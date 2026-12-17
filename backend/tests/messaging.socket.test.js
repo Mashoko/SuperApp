@@ -196,3 +196,33 @@ test('a photo can be sent over the socket (messageType, not the event type)', as
   const got = await wb.waitFor((e) => e.type === 'message');
   expect(got.message.attachment.url).toMatch(/^\/api\/messaging\/files\//);
 });
+
+test('edits, reactions and deletes reach members live; "delete for me" only reaches the hider', async () => {
+  const a = await newUser();
+  const b = await newUser();
+  const conv = await openChat(a, b);
+  const wa = await connect(a.token);
+  const wb = await connect(b.token);
+  const API = `/api/messaging/conversations/${conv.id}`;
+  const sent = (await request(app).post(`${API}/messages`).set(a.auth).send({ clientId: 'live-edit-0001', text: 'see you at 3' })).body.message;
+  await wb.waitFor((e) => e.type === 'message');
+
+  await request(app).patch(`${API}/messages/${sent.seq}`).set(a.auth).send({ text: 'see you at 4' });
+  expect((await wb.waitFor((e) => e.type === 'update')).message).toMatchObject({ seq: sent.seq, text: 'see you at 4' });
+
+  await request(app).put(`${API}/messages/${sent.seq}/reaction`).set(b.auth).send({ emoji: '👍' });
+  expect((await wa.waitFor((e) => e.type === 'update' && e.message.reactions?.length)).message.reactions).toEqual([
+    { userId: b.id, emoji: '👍' },
+  ]);
+
+  wa.events.length = 0;
+  await request(app).delete(`${API}/messages/${sent.seq}`).set(b.auth);
+  expect((await wb.waitFor((e) => e.type === 'update' && e.message.hidden)).message.seq).toBe(sent.seq);
+  await new Promise((r) => setTimeout(r, 150));
+  expect(wa.events.filter((e) => e.type === 'update')).toEqual([]);
+
+  await request(app).patch(`${API}/settings`).set(b.auth).send({ archived: true });
+  expect((await wb.waitFor((e) => e.type === 'conversation')).conversation).toMatchObject({ id: conv.id, archived: true });
+  await new Promise((r) => setTimeout(r, 150));
+  expect(wa.events.filter((e) => e.type === 'conversation')).toEqual([]);
+});

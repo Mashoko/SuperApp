@@ -29,6 +29,15 @@ const store = (tmpPath) => {
   return key;
 };
 
+// Deletes a stored file. Missing files are fine.
+const remove = (key) => {
+  try {
+    fs.rmSync(pathFor(key), { force: true });
+  } catch {
+    // A bad key never points at a real file.
+  }
+};
+
 // ---- signed download URLs
 
 const URL_TTL_SECONDS = 60 * 60;
@@ -52,4 +61,4 @@ const verify = (id, exp, sig, now = Date.now()) => {
   return expected.length === given.length && crypto.timingSafeEqual(expected, given);
 };
 
-module.exports = { root, tmpDir, store, pathFor, signedPath, verify, URL_TTL_SECONDS };
+module.exports = { root, tmpDir, store, remove, pathFor, signedPath, verify, URL_TTL_SECONDS };

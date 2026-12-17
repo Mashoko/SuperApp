@@ -49,27 +49,38 @@ const attachmentDto = (a) => {
   };
 };
 
-const messageDto = (m, attachment = null) => ({
-  id: String(m._id),
-  conversationId: String(m.conversationId),
-  seq: m.seq,
-  senderId: String(m.senderId),
-  clientId: m.clientId,
-  type: m.type,
-  text: m.text ?? null,
-  replyToSeq: m.replyToSeq ?? null,
-  attachment: attachmentDto(attachment),
-  createdAt: m.createdAt,
-});
+const hiddenFrom = (m, viewerId) => !!viewerId && (m.hiddenFor || []).some((id) => String(id) === String(viewerId));
+
+// A message as viewerId sees it. One they deleted for themselves is only a
+// stub, so paging and seq order still work but nothing of it is shown.
+const messageDto = (m, attachment = null, viewerId = null) => {
+  const base = { id: String(m._id), conversationId: String(m.conversationId), seq: m.seq, rev: m.rev || 0 };
+  if (hiddenFrom(m, viewerId)) return { ...base, hidden: true };
+  const deleted = !!m.deletedAt;
+  return {
+    ...base,
+    senderId: String(m.senderId),
+    clientId: m.clientId,
+    type: m.type,
+    text: deleted ? null : m.text ?? null,
+    replyToSeq: m.replyToSeq ?? null,
+    attachment: deleted ? null : attachmentDto(attachment),
+    forwarded: !!m.forwarded,
+    editedAt: deleted ? null : m.editedAt || null,
+    deleted,
+    reactions: deleted ? [] : (m.reactions || []).map((r) => ({ userId: String(r.userId), emoji: r.emoji })),
+    createdAt: m.createdAt,
+  };
+};
 
 // messageDto for a list, loading the attachments in one query.
-const messageDtos = async (messages) => {
+const messageDtos = async (messages, viewerId = null) => {
   const ids = messages.map((m) => m.attachmentId).filter(Boolean);
   const byId = new Map();
   if (ids.length) {
     for (const a of await Attachment.find({ _id: { $in: ids } })) byId.set(String(a._id), a);
   }
-  return messages.map((m) => messageDto(m, m.attachmentId ? byId.get(String(m.attachmentId)) : null));
+  return messages.map((m) => messageDto(m, m.attachmentId ? byId.get(String(m.attachmentId)) : null, viewerId));
 };
 
 const memberOf = (conv, userId) => conv.members.find((m) => String(m.userId) === String(userId));
@@ -85,6 +96,7 @@ const conversationDto = (conv, userId, usersById) => {
     type: conv.type,
     peer: peer ? publicUser(peer) : null,
     lastSeq: conv.lastSeq,
+    lastRev: conv.lastRev || 0,
     lastMessage: conv.lastMessage?.seq
       ? {
           seq: conv.lastMessage.seq,
@@ -186,7 +198,21 @@ const getMessages = async (userId, conversationId, { before, after, limit } = {}
     if (b !== null) filter.seq = { $lt: b };
     messages = (await Message.find(filter).sort({ seq: -1 }).limit(n)).reverse();
   }
-  return { messages: await messageDtos(messages), hasMore: messages.length === n };
+  // rev is read before the query, so a device that stores it never skips a change.
+  return { messages: await messageDtos(messages, userId), hasMore: messages.length === n, rev: conv.lastRev || 0 };
+};
+
+// Messages changed (edited, deleted, reacted to, hidden) after rev `since`,
+// oldest change first. Devices apply them to messages they already hold.
+const getChanges = async (userId, conversationId, { since, limit } = {}) => {
+  const conv = await loadForMember(userId, conversationId);
+  const from = parseSeq(since) ?? 0;
+  let n = parseSeq(limit) ?? 200;
+  n = Math.min(Math.max(n, 1), 500);
+  const messages = await Message.find({ conversationId: conv._id, rev: { $gt: from } }).sort({ rev: 1 }).limit(n);
+  const hasMore = messages.length === n;
+  const rev = hasMore ? messages[messages.length - 1].rev : Math.max(conv.lastRev || 0, from);
+  return { messages: await messageDtos(messages, userId), hasMore, rev };
 };
 
 const clip = (text) => (text.length > 120 ? `${text.slice(0, 119)}…` : text);
@@ -205,7 +231,8 @@ const MESSAGE_TYPES = ['text', 'image', 'video', 'voice', 'file'];
 // Stores a message (text, or a file with an optional caption) and sends it to
 // every member's open sockets. Idempotent on (sender, clientId).
 // Returns { message, created }.
-const sendMessage = async (userId, conversationId, { clientId, text, replyToSeq, type = 'text', attachmentId } = {}) => {
+// `internal` holds server-set fields (forwarded) that clients cannot send.
+const sendMessage = async (userId, conversationId, { clientId, text, replyToSeq, type = 'text', attachmentId } = {}, internal = {}) => {
   if (typeof clientId !== 'string' || !CLIENT_ID.test(clientId)) {
     throw new MessagingError(400, 'Invalid clientId.', 'BAD_INPUT');
   }
@@ -231,7 +258,7 @@ const sendMessage = async (userId, conversationId, { clientId, text, replyToSeq,
     if (String(existing.conversationId) !== String(conv._id)) {
       throw new MessagingError(409, 'clientId already used.', 'CLIENT_ID_REUSED');
     }
-    const [dto] = await messageDtos([existing]);
+    const [dto] = await messageDtos([existing], userId);
     return { message: dto, created: false };
   }
   if (reply !== null && (reply < 1 || reply > conv.lastSeq)) {
@@ -260,8 +287,8 @@ const sendMessage = async (userId, conversationId, { clientId, text, replyToSeq,
   // Atomic seq allocation keeps order consistent under concurrent sends.
   const updated = await Conversation.findOneAndUpdate(
     { _id: conv._id, 'members.userId': userId },
-    { $inc: { lastSeq: 1 } },
-    { new: true, projection: { lastSeq: 1 } }
+    { $inc: { lastSeq: 1, lastRev: 1 } },
+    { new: true, projection: { lastSeq: 1, lastRev: 1 } }
   );
   if (!updated) throw NOT_FOUND();
   const seq = updated.lastSeq;
@@ -277,13 +304,15 @@ const sendMessage = async (userId, conversationId, { clientId, text, replyToSeq,
       text: body.trim() ? body : null,
       replyToSeq: reply,
       attachmentId: attachment ? attachment._id : null,
+      forwarded: internal.forwarded === true,
+      rev: updated.lastRev,
     });
   } catch (err) {
     // A concurrent retry of the same send won the race. The seq allocated here
     // is left unused; clients sync by "seq greater than", so a gap is harmless.
     if (err.code === 11000) {
       const winner = await Message.findOne({ senderId: userId, clientId });
-      if (winner) return { message: (await messageDtos([winner]))[0], created: false };
+      if (winner) return { message: (await messageDtos([winner], userId))[0], created: false };
     }
     throw err;
   }
@@ -337,6 +366,266 @@ const markReceipt = async (userId, conversationId, kind, seq) => {
   };
   hub.emitToUsers(updated.members.map((m) => m.userId), event);
   return event;
+};
+
+// ---- actions on messages: edit, delete, hide, react, forward
+
+const EDIT_WINDOW_MS = 15 * 60 * 1000;
+const DELETE_WINDOW_MS = 48 * 60 * 60 * 1000;
+const MAX_FORWARD = 5;
+const DELETED_PREVIEW = 'This message was deleted';
+const MSG_NOT_FOUND = () => new MessagingError(404, 'Message not found.', 'NOT_FOUND');
+
+const nextRev = async (convId) => {
+  const c = await Conversation.findOneAndUpdate({ _id: convId }, { $inc: { lastRev: 1 } }, { new: true, projection: { lastRev: 1 } });
+  return c.lastRev;
+};
+
+// The message at seq, if userId is a member and has not deleted it for themselves.
+const loadMessage = async (userId, conversationId, seq) => {
+  const conv = await loadForMember(userId, conversationId);
+  const n = parseSeq(seq);
+  if (n === null || n < 1) throw MSG_NOT_FOUND();
+  const msg = await Message.findOne({ conversationId: conv._id, seq: n });
+  if (!msg || hiddenFrom(msg, userId)) throw MSG_NOT_FOUND();
+  return { conv, msg };
+};
+
+// Sends the changed message to each member as they see it.
+const emitUpdate = (conv, msg, attachment, onlyUserId = null) => {
+  const ids = onlyUserId ? [onlyUserId] : conv.members.map((m) => m.userId);
+  for (const id of new Set(ids.map(String))) hub.emitToUser(id, { type: 'update', message: messageDto(msg, attachment, id) });
+};
+
+const setPreviewIfLast = async (conv, seq, preview) => {
+  await Conversation.updateOne({ _id: conv._id, 'lastMessage.seq': seq }, { $set: { 'lastMessage.preview': preview } });
+};
+
+// Edits the text (or caption) of one's own message, within 15 minutes of sending.
+const editMessage = async (userId, conversationId, seq, text) => {
+  const { conv, msg } = await loadMessage(userId, conversationId, seq);
+  if (String(msg.senderId) !== String(userId)) throw new MessagingError(403, 'You can only edit your own messages.', 'FORBIDDEN');
+  if (msg.deletedAt) throw new MessagingError(400, 'This message was deleted.', 'DELETED');
+  if (Date.now() - msg.createdAt.getTime() > EDIT_WINDOW_MS) {
+    throw new MessagingError(403, 'Messages can only be edited for 15 minutes after sending.', 'EDIT_WINDOW');
+  }
+  if (typeof text !== 'string') throw new MessagingError(400, 'Message text must be text.', 'BAD_INPUT');
+  if (text.length > Message.MAX_TEXT) {
+    throw new MessagingError(400, `Messages can be at most ${Message.MAX_TEXT} characters.`, 'TOO_LONG');
+  }
+  if (msg.type === 'text' && !text.trim()) throw new MessagingError(400, 'Message text is required.', 'BAD_INPUT');
+  const body = text.trim() ? text : null;
+  const attachment = msg.attachmentId ? await Attachment.findById(msg.attachmentId) : null;
+  if ((msg.text ?? null) === body) return messageDto(msg, attachment, userId);
+  const rev = await nextRev(conv._id);
+  const updated = await Message.findOneAndUpdate(
+    { _id: msg._id, deletedAt: null },
+    { $set: { text: body, editedAt: new Date(), rev } },
+    { new: true }
+  );
+  if (!updated) throw new MessagingError(400, 'This message was deleted.', 'DELETED');
+  await setPreviewIfLast(conv, updated.seq, previewOf(updated.type, body || '', attachment));
+  emitUpdate(conv, updated, attachment);
+  return messageDto(updated, attachment, userId);
+};
+
+// Removes a stored file once no attachment record points at it any more
+// (forwarded copies share the bytes).
+const releaseAttachment = async (attachmentId) => {
+  const a = await Attachment.findByIdAndDelete(attachmentId);
+  if (a && !(await Attachment.exists({ storageKey: a.storageKey }))) storage.remove(a.storageKey);
+};
+
+// "Delete for everyone": the sender erases the text and file of their message,
+// within 48 hours. A tombstone keeps its seq.
+const deleteForEveryone = async (userId, conversationId, seq) => {
+  const { conv, msg } = await loadMessage(userId, conversationId, seq);
+  if (String(msg.senderId) !== String(userId)) {
+    throw new MessagingError(403, 'You can only delete your own messages for everyone.', 'FORBIDDEN');
+  }
+  if (msg.deletedAt) return messageDto(msg, null, userId);
+  if (Date.now() - msg.createdAt.getTime() > DELETE_WINDOW_MS) {
+    throw new MessagingError(403, 'Messages can only be deleted for everyone within 48 hours.', 'DELETE_WINDOW');
+  }
+  const rev = await nextRev(conv._id);
+  const updated = await Message.findOneAndUpdate(
+    { _id: msg._id, deletedAt: null },
+    { $set: { deletedAt: new Date(), text: null, attachmentId: null, editedAt: null, rev }, $unset: { reactions: 1 } },
+    { new: true }
+  );
+  if (!updated) return messageDto(await Message.findById(msg._id), null, userId);
+  if (msg.attachmentId) await releaseAttachment(msg.attachmentId);
+  await setPreviewIfLast(conv, updated.seq, DELETED_PREVIEW);
+  emitUpdate(conv, updated, null);
+  return messageDto(updated, null, userId);
+};
+
+// "Delete for me": hides the message from userId's devices only.
+const hideMessage = async (userId, conversationId, seq) => {
+  const { conv, msg } = await loadMessage(userId, conversationId, seq);
+  const rev = await nextRev(conv._id);
+  const updated = await Message.findOneAndUpdate(
+    { _id: msg._id },
+    { $addToSet: { hiddenFor: new mongoose.Types.ObjectId(String(userId)) }, $set: { rev } },
+    { new: true }
+  );
+  emitUpdate(conv, updated, null, userId);
+  return messageDto(updated, null, userId);
+};
+
+// Exactly one emoji: a flag, a keycap, or a pictograph with optional skin tone
+// or variation selector, joined by ZWJ into one sequence (family, profession).
+const PICTO = '\\p{Extended_Pictographic}(?:\\p{Emoji_Modifier}|\\ufe0f)?';
+const EMOJI = new RegExp(`^(?:\\p{Regional_Indicator}{2}|[0-9#*]\\ufe0f?\\u20e3|${PICTO}(?:\\u200d${PICTO})*)$`, 'u');
+
+// Sets userId's reaction on a message (one each); an empty emoji removes it.
+const reactToMessage = async (userId, conversationId, seq, emoji) => {
+  const clear = emoji === null || emoji === undefined || emoji === '';
+  if (!clear && (typeof emoji !== 'string' || emoji.length > 16 || !EMOJI.test(emoji))) {
+    throw new MessagingError(400, 'A reaction must be a single emoji.', 'BAD_INPUT');
+  }
+  const { conv, msg } = await loadMessage(userId, conversationId, seq);
+  if (msg.deletedAt) throw new MessagingError(400, 'This message was deleted.', 'DELETED');
+  const me = new mongoose.Types.ObjectId(String(userId));
+  const rev = await nextRev(conv._id);
+  await Message.updateOne({ _id: msg._id }, { $pull: { reactions: { userId: me } } });
+  const update = clear ? { $set: { rev } } : { $push: { reactions: { userId: me, emoji, at: new Date() } }, $set: { rev } };
+  const updated = await Message.findOneAndUpdate({ _id: msg._id, deletedAt: null }, update, { new: true });
+  if (!updated) throw new MessagingError(400, 'This message was deleted.', 'DELETED');
+  const attachment = updated.attachmentId ? await Attachment.findById(updated.attachmentId) : null;
+  emitUpdate(conv, updated, attachment);
+  return messageDto(updated, attachment, userId);
+};
+
+// Sends a copy of a message to up to 5 chats the user is in. Files are not
+// uploaded again: each target gets its own attachment record (so access stays
+// per chat) that shares the stored bytes. Idempotent per target clientId.
+const forwardMessage = async (userId, conversationId, seq, targets) => {
+  if (!Array.isArray(targets) || targets.length < 1 || targets.length > MAX_FORWARD) {
+    throw new MessagingError(400, `Forward to between 1 and ${MAX_FORWARD} chats.`, 'BAD_INPUT');
+  }
+  for (const t of targets) {
+    if (!t || !isId(t.conversationId) || typeof t.clientId !== 'string' || !CLIENT_ID.test(t.clientId)) {
+      throw new MessagingError(400, 'Each target needs a conversationId and clientId.', 'BAD_INPUT');
+    }
+  }
+  if (new Set(targets.map((t) => t.conversationId)).size !== targets.length) {
+    throw new MessagingError(400, 'Each chat can be chosen once.', 'BAD_INPUT');
+  }
+  const { msg } = await loadMessage(userId, conversationId, seq);
+  if (msg.deletedAt) throw new MessagingError(400, 'This message was deleted.', 'DELETED');
+  const source = msg.attachmentId ? await Attachment.findById(msg.attachmentId) : null;
+  if (msg.type !== 'text' && !source) throw new MessagingError(400, 'This file is no longer available.', 'BAD_ATTACHMENT');
+  // Check every target before sending anything.
+  for (const t of targets) await loadForMember(userId, t.conversationId);
+
+  const results = [];
+  for (const t of targets) {
+    const existing = await Message.findOne({ senderId: userId, clientId: t.clientId });
+    if (existing) {
+      if (String(existing.conversationId) !== t.conversationId) {
+        throw new MessagingError(409, 'clientId already used.', 'CLIENT_ID_REUSED');
+      }
+      results.push((await messageDtos([existing], userId))[0]);
+      continue;
+    }
+    let attachmentId;
+    if (source) {
+      const copy = await Attachment.create({
+        conversationId: t.conversationId,
+        uploaderId: userId,
+        kind: source.kind,
+        mime: source.mime,
+        size: source.size,
+        name: source.name,
+        width: source.width,
+        height: source.height,
+        durationMs: source.durationMs,
+        storageKey: source.storageKey,
+      });
+      attachmentId = String(copy._id);
+    }
+    const { message } = await sendMessage(
+      userId,
+      t.conversationId,
+      { clientId: t.clientId, text: msg.text, type: msg.type, attachmentId },
+      { forwarded: true }
+    );
+    results.push(message);
+  }
+  return results;
+};
+
+// ---- per-member chat settings: pin, archive, mute
+
+const MAX_PINNED = 3;
+const MUTE_FOREVER = new Date('9999-12-31T00:00:00Z');
+
+const updateSettings = async (userId, conversationId, { pinned, archived, mutedUntil } = {}) => {
+  const conv = await loadForMember(userId, conversationId);
+  const set = {};
+  if (pinned !== undefined) {
+    if (typeof pinned !== 'boolean') throw new MessagingError(400, 'pinned must be true or false.', 'BAD_INPUT');
+    if (pinned && !memberOf(conv, userId).pinnedAt) {
+      const count = await Conversation.countDocuments({
+        _id: { $ne: conv._id },
+        members: { $elemMatch: { userId: new mongoose.Types.ObjectId(String(userId)), pinnedAt: { $ne: null } } },
+      });
+      if (count >= MAX_PINNED) throw new MessagingError(400, `You can pin up to ${MAX_PINNED} chats.`, 'PIN_LIMIT');
+      set['members.$[me].pinnedAt'] = new Date();
+    } else if (!pinned) {
+      set['members.$[me].pinnedAt'] = null;
+    }
+  }
+  if (archived !== undefined) {
+    if (typeof archived !== 'boolean') throw new MessagingError(400, 'archived must be true or false.', 'BAD_INPUT');
+    set['members.$[me].archived'] = archived;
+  }
+  if (mutedUntil !== undefined) {
+    let until = null;
+    if (mutedUntil === 'always') until = MUTE_FOREVER;
+    else if (mutedUntil !== null) {
+      until = new Date(mutedUntil);
+      if (typeof mutedUntil !== 'string' || Number.isNaN(until.getTime()) || until.getTime() <= Date.now()) {
+        throw new MessagingError(400, 'mutedUntil must be a future time, "always" or null.', 'BAD_INPUT');
+      }
+    }
+    set['members.$[me].mutedUntil'] = until;
+  }
+  const updated = Object.keys(set).length
+    ? await Conversation.findOneAndUpdate(
+        { _id: conv._id },
+        { $set: set },
+        { new: true, arrayFilters: [{ 'me.userId': new mongoose.Types.ObjectId(String(userId)) }] }
+      )
+    : conv;
+  const users = await usersFor([updated]);
+  const dto = conversationDto(updated, userId, users);
+  hub.emitToUser(userId, { type: 'conversation', conversation: dto });
+  return dto;
+};
+
+// ---- search
+
+const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+// Messages containing q in the chats userId belongs to, newest first.
+const searchMessages = async (userId, q) => {
+  const query = typeof q === 'string' ? q.trim() : '';
+  if (query.length < 2 || query.length > 64) {
+    throw new MessagingError(400, 'Search for 2 to 64 characters.', 'BAD_INPUT');
+  }
+  const convs = await Conversation.find({ 'members.userId': userId }, { _id: 1 }).limit(500).lean();
+  if (!convs.length) return [];
+  const messages = await Message.find({
+    conversationId: { $in: convs.map((c) => c._id) },
+    deletedAt: null,
+    hiddenFor: { $ne: new mongoose.Types.ObjectId(String(userId)) },
+    text: { $regex: escapeRegex(query), $options: 'i' },
+  })
+    .sort({ createdAt: -1 })
+    .limit(40);
+  return messageDtos(messages, userId);
 };
 
 // Checks an uploaded file (already on disk at tmpPath), strips its metadata
@@ -422,7 +711,15 @@ module.exports = {
   getConversation,
   openDirect,
   getMessages,
+  getChanges,
   sendMessage,
+  editMessage,
+  deleteForEveryone,
+  hideMessage,
+  reactToMessage,
+  forwardMessage,
+  updateSettings,
+  searchMessages,
   markReceipt,
   matchContacts,
   contactIdsOf,
