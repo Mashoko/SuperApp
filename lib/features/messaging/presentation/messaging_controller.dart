@@ -712,12 +712,44 @@ class MessagingController extends ChangeNotifier with WidgetsBindingObserver {
     return !(c?.left ?? false) && !(c?.blocked ?? false);
   }
 
+  // ---- reports
+
+  /// Reports a message (give [seq]), a person (give [userId]) or a group to
+  /// staff. With [block], also blocks the person reported.
+  Future<void> report({
+    required String conversationId,
+    required String kind,
+    required String reason,
+    int? seq,
+    String? userId,
+    String? note,
+    bool block = false,
+  }) async {
+    await _api.report(
+      kind: kind,
+      conversationId: conversationId,
+      seq: seq,
+      userId: userId,
+      reason: reason,
+      note: note,
+    );
+    if (block && userId != null) await setBlocked(userId, true);
+  }
+
   // ---- privacy and blocking
 
   ChatPrivacy? _privacy;
 
   /// The last privacy settings loaded, or null before [loadPrivacy].
   ChatPrivacy? get privacy => _privacy;
+
+  /// Whether this user blocked [userId], from the one-to-one chat or the
+  /// loaded privacy settings.
+  bool isBlocked(String? userId) {
+    if (userId == null) return false;
+    if (_privacy?.isBlocked(userId) ?? false) return true;
+    return _conversations.any((c) => !c.isGroup && c.peer?.id == userId && c.blocked);
+  }
 
   Future<ChatPrivacy> loadPrivacy() async {
     _privacy = await _api.privacy();
@@ -964,7 +996,17 @@ class MessagingController extends ChangeNotifier with WidgetsBindingObserver {
       case 'error':
         final clientId = ev['clientId'];
         if (clientId is String) {
-          const permanent = {'BAD_INPUT', 'TOO_LONG', 'NOT_FOUND', 'CLIENT_ID_REUSED'};
+          // Refusals a retry cannot fix: shown on the message instead.
+          const permanent = {
+            'BAD_INPUT',
+            'TOO_LONG',
+            'NOT_FOUND',
+            'CLIENT_ID_REUSED',
+            'SUSPENDED',
+            'BLOCKED',
+            'FORBIDDEN',
+            'BAD_ATTACHMENT',
+          };
           if (permanent.contains(ev['code'])) {
             _markFailed(clientId, ev['message'] as String? ?? 'Not sent.');
           } else {

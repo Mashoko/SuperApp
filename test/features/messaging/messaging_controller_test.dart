@@ -12,6 +12,7 @@ import 'package:mvvm_sip_demo/features/messaging/presentation/messaging_controll
 import 'package:mvvm_sip_demo/features/messaging/presentation/views/conversation_view.dart';
 import 'package:mvvm_sip_demo/features/messaging/presentation/views/new_chat_view.dart';
 import 'package:mvvm_sip_demo/features/messaging/presentation/views/privacy_view.dart';
+import 'package:mvvm_sip_demo/features/messaging/presentation/widgets/report_sheet.dart';
 
 const me = 'aaaaaaaaaaaaaaaaaaaaaaaa';
 const peer = 'bbbbbbbbbbbbbbbbbbbbbbbb';
@@ -192,6 +193,22 @@ class FakeApi implements MessagingApi {
 
   @override
   Future<ChatPrivacy> privacy() async => privacyState;
+
+  final reportCalls = <Map<String, Object?>>[];
+  MessagingApiException? reportError;
+
+  @override
+  Future<void> report({
+    required String kind,
+    required String conversationId,
+    required String reason,
+    int? seq,
+    String? userId,
+    String? note,
+  }) async {
+    if (reportError != null) throw reportError!;
+    reportCalls.add({'kind': kind, 'conversationId': conversationId, 'reason': reason, 'seq': seq, 'userId': userId, 'note': note});
+  }
 
   @override
   Future<ChatPrivacy> updatePrivacy({String? lastSeen, bool? readReceipts, String? groupAdd}) async {
@@ -1160,6 +1177,108 @@ void main() {
       }
       expect(api.privacyCalls.last['lastSeen'], 'nobody');
       expect(find.text('Nobody'), findsOneWidget);
+    });
+  });
+
+  group('reports', () {
+    test('reporting a person with Also block sends the report, then blocks', () async {
+      api.convs = [conv()];
+      await ctrl.start();
+      await settle();
+      await ctrl.report(conversationId: convId, kind: 'person', reason: 'scam', userId: peer, note: 'asked for money', block: true);
+      expect(api.reportCalls.single,
+          {'kind': 'person', 'conversationId': convId, 'reason': 'scam', 'seq': null, 'userId': peer, 'note': 'asked for money'});
+      expect(api.privacyCalls.last, {'block': peer, 'blocked': true});
+    });
+
+    test('a refused report does not block', () async {
+      api.convs = [conv()];
+      api.reportError = MessagingApiException(429, 'Too many');
+      await ctrl.start();
+      await settle();
+      await expectLater(ctrl.report(conversationId: convId, kind: 'person', reason: 'spam', userId: peer, block: true),
+          throwsA(isA<MessagingApiException>()));
+      expect(api.privacyCalls, isEmpty);
+    });
+
+    Future<void> openSheet(WidgetTester tester, ReportTarget target) async {
+      api.convs = [conv()];
+      await tester.runAsync(() async {
+        await ctrl.start();
+        await settle();
+      });
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(onPressed: () => showReportSheet(context, ctrl, target), child: const Text('open')),
+          ),
+        ),
+      ));
+      await tester.tap(find.text('open'));
+      for (var i = 0; i < 12; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+    }
+
+    Future<void> tapAndSettle(WidgetTester tester, Finder f) async {
+      await tester.ensureVisible(f);
+      await tester.pump();
+      await tester.tap(f);
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+      for (var i = 0; i < 12; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+    }
+
+    testWidgets('the message sheet sends the reason and the message', (tester) async {
+      await openSheet(tester, ReportTarget.message(conversationId: convId, seq: 4, userId: peer, name: 'Tendai'));
+      expect(find.text('Staff will see this message and nothing else from your chats.'), findsOneWidget);
+      expect(find.text('Also block Tendai'), findsOneWidget);
+      await tapAndSettle(tester, find.widgetWithText(FilledButton, 'Report'));
+      expect(api.reportCalls, isEmpty, reason: 'no reason picked yet');
+      await tapAndSettle(tester, find.text('Spam'));
+      await tapAndSettle(tester, find.widgetWithText(FilledButton, 'Report'));
+      expect(api.reportCalls.single,
+          {'kind': 'message', 'conversationId': convId, 'reason': 'spam', 'seq': 4, 'userId': peer, 'note': ''});
+      expect(find.text('Report sent. Thank you.'), findsOneWidget);
+    });
+
+    testWidgets('the person sheet can also block', (tester) async {
+      await openSheet(tester, ReportTarget.person(conversationId: convId, userId: peer, name: 'Tendai'));
+      await tapAndSettle(tester, find.text('Harassment or abuse'));
+      await tapAndSettle(tester, find.text('Also block Tendai'));
+      await tapAndSettle(tester, find.widgetWithText(FilledButton, 'Report'));
+      expect(api.reportCalls.single['reason'], 'abuse');
+      expect(api.privacyCalls.last, {'block': peer, 'blocked': true});
+    });
+
+    testWidgets('too many reports shows a plain message and keeps the sheet open', (tester) async {
+      api.reportError = MessagingApiException(429, 'Too many requests');
+      await openSheet(tester, ReportTarget.group(conversationId: convId, groupTitle: 'Family'));
+      expect(find.text('Report "Family"'), findsOneWidget);
+      expect(find.textContaining('Also block'), findsNothing);
+      await tapAndSettle(tester, find.text('Scam or fraud'));
+      await tapAndSettle(tester, find.widgetWithText(FilledButton, 'Report'));
+      expect(find.text('You have sent a lot of reports today. Try again tomorrow.'), findsOneWidget);
+      expect(find.text('Report "Family"'), findsOneWidget);
+    });
+
+    testWidgets('the chat menu offers Report for the other person', (tester) async {
+      api.server[convId] = [msg(1, peer, 'Hi')];
+      api.convs = [conv(lastSeq: 1, readSeq: 1)];
+      socket.goOnline();
+      await tester.runAsync(() async {
+        await ctrl.start();
+        await settle();
+        await ctrl.openConversation(convId);
+      });
+      await tester.pumpWidget(MaterialApp(home: ConversationView(conversationId: convId, controller: ctrl)));
+      for (var i = 0; i < 12; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      await tapAndSettle(tester, find.byType(PopupMenuButton<String>));
+      await tapAndSettle(tester, find.text('Report Tendai'));
+      expect(find.text("Staff will see Tendai's last 5 messages in this chat and nothing else from your chats."), findsOneWidget);
     });
   });
 }

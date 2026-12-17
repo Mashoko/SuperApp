@@ -190,6 +190,26 @@ class MessagingApi {
   Future<ChatPrivacy> privacy() async => ChatPrivacy.fromJson(await _get('/privacy'));
 
   /// Changes only the settings given.
+  /// Sends a report to staff. kind: message (with seq), person (with userId)
+  /// or group. reason: spam, abuse, scam or other.
+  Future<void> report({
+    required String kind,
+    required String conversationId,
+    required String reason,
+    int? seq,
+    String? userId,
+    String? note,
+  }) async {
+    await _post('/reports', {
+      'kind': kind,
+      'conversationId': conversationId,
+      'reason': reason,
+      if (seq != null) 'seq': seq,
+      if (userId != null) 'userId': userId,
+      if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
+    });
+  }
+
   Future<ChatPrivacy> updatePrivacy({String? lastSeen, bool? readReceipts, String? groupAdd}) async =>
       ChatPrivacy.fromJson(await _send('PATCH', '/privacy', {
         if (lastSeen != null) 'lastSeen': lastSeen,

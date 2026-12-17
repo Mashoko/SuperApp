@@ -5,6 +5,7 @@ import '../../data/messaging_api.dart';
 import '../../data/messaging_models.dart';
 import '../messaging_controller.dart';
 import '../widgets/messaging_widgets.dart';
+import '../widgets/report_sheet.dart';
 import 'conversation_view.dart';
 import 'new_chat_view.dart';
 import 'privacy_view.dart';
@@ -149,6 +150,15 @@ class _GroupInfoViewState extends State<GroupInfoView> {
                 onTap: () {
                   Navigator.pop(sheet);
                   _run(() => _ctrl.setAdmin(_id, m.user.id, !m.isAdmin));
+                },
+              ),
+            if (!conv.left)
+              ListTile(
+                leading: Icon(Icons.flag_outlined, color: c.text),
+                title: Text('Report $name', style: TextStyle(color: c.text)),
+                onTap: () {
+                  Navigator.pop(sheet);
+                  showReportSheet(context, _ctrl, ReportTarget.person(conversationId: _id, userId: m.user.id, name: name));
                 },
               ),
             if (admin)
@@ -305,12 +315,18 @@ class _GroupInfoViewState extends State<GroupInfoView> {
                   title: Text('Delete chat', style: TextStyle(color: c.error, fontWeight: FontWeight.w600)),
                   onTap: () => _delete(conv),
                 )
-              else
+              else ...[
+                ListTile(
+                  leading: Icon(Icons.flag_outlined, color: c.error),
+                  title: Text('Report group', style: TextStyle(color: c.error, fontWeight: FontWeight.w600)),
+                  onTap: () => showReportSheet(context, _ctrl, ReportTarget.group(conversationId: _id, groupTitle: conv.title)),
+                ),
                 ListTile(
                   leading: Icon(Icons.logout, color: c.error),
                   title: Text('Leave group', style: TextStyle(color: c.error, fontWeight: FontWeight.w600)),
                   onTap: _busy ? null : () => _leave(conv),
                 ),
+              ],
             ],
           ),
         );

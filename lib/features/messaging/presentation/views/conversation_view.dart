@@ -16,6 +16,7 @@ import '../messaging_controller.dart';
 import '../widgets/media_content.dart';
 import '../widgets/message_extras.dart';
 import '../widgets/messaging_widgets.dart';
+import '../widgets/report_sheet.dart';
 import '../widgets/voice_recorder_bar.dart';
 import 'forward_view.dart';
 import 'group_info_view.dart';
@@ -259,6 +260,18 @@ class _ConversationViewState extends State<ConversationView> {
                   },
                 ),
               if (m.failed) ...[
+                if (m.error != null)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(Icons.info_outline, size: 18, color: c.error),
+                        const SizedBox(width: 8),
+                        Expanded(child: Text(m.error!, style: TextStyle(fontSize: 14, color: c.text, height: 1.35))),
+                      ],
+                    ),
+                  ),
                 ListTile(
                   leading: Icon(Icons.refresh, color: c.text),
                   title: Text('Try sending again', style: TextStyle(color: c.text)),
@@ -336,6 +349,24 @@ class _ConversationViewState extends State<ConversationView> {
                   onTap: () {
                     Navigator.pop(sheet);
                     _messageInfo(m);
+                  },
+                ),
+              if (conv != null && !conv.left && m.seq != null && !m.deleted && m.senderId != _ctrl.myId)
+                ListTile(
+                  leading: Icon(Icons.flag_outlined, color: c.text),
+                  title: Text('Report', style: TextStyle(color: c.text)),
+                  onTap: () {
+                    Navigator.pop(sheet);
+                    showReportSheet(
+                      context,
+                      _ctrl,
+                      ReportTarget.message(
+                        conversationId: _id,
+                        seq: m.seq!,
+                        userId: m.senderId,
+                        name: conv.nameOf(m.senderId, _ctrl.myId),
+                      ),
+                    );
                   },
                 ),
               if (open && m.seq != null)
@@ -554,8 +585,12 @@ class _ConversationViewState extends State<ConversationView> {
                   onSelected: (v) {
                     if (v == 'block') confirmBlock(context, _ctrl, peer);
                     if (v == 'unblock') setBlockedWithToast(context, _ctrl, peer, false);
+                    if (v == 'report') {
+                      showReportSheet(context, _ctrl, ReportTarget.person(conversationId: _id, userId: peer.id, name: peer.name));
+                    }
                   },
                   itemBuilder: (_) => [
+                    PopupMenuItem(value: 'report', child: Text('Report ${peer.name}', style: TextStyle(color: c.text))),
                     (conv?.blocked ?? false)
                         ? PopupMenuItem(value: 'unblock', child: Text('Unblock ${peer.name}', style: TextStyle(color: c.text)))
                         : PopupMenuItem(value: 'block', child: Text('Block ${peer.name}', style: TextStyle(color: c.error))),
