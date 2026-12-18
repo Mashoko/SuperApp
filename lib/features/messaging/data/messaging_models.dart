@@ -102,6 +102,7 @@ const deletedPreview = 'This message was deleted';
 String previewFor(ChatMessage m, {ChatConversation? conversation, String? myId}) {
   if (m.deleted) return deletedPreview;
   if (m.system != null) return systemText(m.system!, conversation, myId);
+  if (m.story?.reaction ?? false) return 'Reacted ${m.text} to a story';
   final caption = m.text.trim();
   String clip(String s) => s.length > 120 ? '${s.substring(0, 119)}…' : s;
   switch (m.type) {
@@ -479,6 +480,23 @@ class ChatReaction {
 /// Where an outgoing message is on its way to the other person.
 enum DeliveryState { pending, sent, delivered, read, failed }
 
+/// Marks a message as a reply or reaction to a story. It holds nothing of the
+/// story itself, which is gone after a day.
+class StoryReply {
+  const StoryReply({required this.id, required this.type, required this.reaction});
+
+  final String id;
+
+  /// What the story was: text, image or video.
+  final String type;
+  final bool reaction;
+
+  factory StoryReply.fromJson(Map<String, dynamic> j) =>
+      StoryReply(id: j['id'] as String? ?? '', type: j['type'] as String? ?? 'text', reaction: j['reaction'] == true);
+
+  Map<String, dynamic> toJson() => {'id': id, 'type': type, 'reaction': reaction};
+}
+
 class ChatMessage {
   const ChatMessage({
     required this.conversationId,
@@ -503,7 +521,11 @@ class ChatMessage {
     this.hidden = false,
     this.reactions = const [],
     this.system,
+    this.story,
   });
+
+  /// Set when this message answers a story.
+  final StoryReply? story;
 
   /// Group events only (type "system").
   final ChatSystemEvent? system;
@@ -589,6 +611,7 @@ class ChatMessage {
         deleted: j['deleted'] == true,
         hidden: j['hidden'] == true,
         system: j['system'] is Map ? ChatSystemEvent.fromJson(Map<String, dynamic>.from(j['system'] as Map)) : null,
+        story: j['story'] is Map ? StoryReply.fromJson(Map<String, dynamic>.from(j['story'] as Map)) : null,
         reactions: j['reactions'] is List
             ? (j['reactions'] as List).whereType<Map>().map((r) => ChatReaction.fromJson(Map<String, dynamic>.from(r))).toList()
             : const [],
@@ -627,6 +650,7 @@ class ChatMessage {
         if (editedAt != null) 'editedAt': editedAt!.toUtc().toIso8601String(),
         if (deleted) 'deleted': true,
         if (hidden) 'hidden': true,
+        if (story != null) 'story': story!.toJson(),
         if (reactions.isNotEmpty) 'reactions': [for (final r in reactions) r.toJson()],
         if (system != null) 'system': system!.toJson(),
       };

@@ -6,6 +6,7 @@ import 'dart:math';
 import 'package:http/http.dart' as http;
 
 import 'messaging_models.dart';
+import 'story_models.dart';
 
 /// Thrown for any non-2xx answer. [code] is the backend's error code
 /// (NOT_FOUND, USER_NOT_FOUND, TOO_LONG, ...) when it sent one.
@@ -262,9 +263,16 @@ class MessagingApi {
   /// refreshed once and the upload restarted.
   Future<ChatAttachment> upload(String conversationId, String kind, File file,
       {String? fileName, void Function(double progress)? onProgress}) async {
+    final body = await _multipart('${_conv(conversationId)}/attachments?kind=$kind', file,
+        fileName: fileName, onProgress: onProgress);
+    return ChatAttachment.fromJson(Map<String, dynamic>.from(body['attachment'] as Map));
+  }
+
+  Future<Map<String, dynamic>> _multipart(String path, File file,
+      {String? fileName, Map<String, String> fields = const {}, void Function(double progress)? onProgress}) async {
     var token = await _token?.call();
     for (var attempt = 0; attempt < 2; attempt++) {
-      final res = await _uploadOnce(conversationId, kind, file, fileName, token, onProgress);
+      final res = await _uploadOnce(path, file, fileName, fields, token, onProgress);
       final refresh = _refreshToken;
       if (res.status == 401 && attempt == 0 && refresh != null) {
         token = await refresh();
@@ -274,9 +282,7 @@ class MessagingApi {
       try {
         decoded = jsonDecode(res.body);
       } catch (_) {}
-      if (res.status == 201 && decoded is Map && decoded['attachment'] is Map) {
-        return ChatAttachment.fromJson(Map<String, dynamic>.from(decoded['attachment'] as Map));
-      }
+      if ((res.status == 200 || res.status == 201) && decoded is Map) return Map<String, dynamic>.from(decoded);
       final map = decoded is Map ? decoded : const {};
       throw MessagingApiException(
         res.status,
@@ -287,12 +293,18 @@ class MessagingApi {
     throw MessagingApiException(401, 'Sign in again to send files.');
   }
 
-  Future<({int status, String body})> _uploadOnce(String conversationId, String kind, File file, String? fileName,
-      String? token, void Function(double)? onProgress) async {
-    final uri = Uri.parse('$_base/conversations/${Uri.encodeComponent(conversationId)}/attachments?kind=$kind');
+  Future<({int status, String body})> _uploadOnce(String path, File file, String? fileName,
+      Map<String, String> fields, String? token, void Function(double)? onProgress) async {
+    final uri = Uri.parse('$_base$path');
     final boundary = 'msg${Random.secure().nextInt(1 << 32)}${DateTime.now().microsecondsSinceEpoch}';
     final name = (fileName ?? file.uri.pathSegments.last).replaceAll(RegExp(r'["\r\n]'), '_');
-    final head = utf8.encode('--$boundary\r\n'
+    // Field values are sent as they are: inside a multipart part only the
+    // random boundary is special.
+    final form = [
+      for (final e in fields.entries)
+        '--$boundary\r\nContent-Disposition: form-data; name="${e.key}"\r\n\r\n${e.value}\r\n',
+    ].join();
+    final head = utf8.encode('$form--$boundary\r\n'
         'Content-Disposition: form-data; name="file"; filename="$name"\r\n'
         'Content-Type: application/octet-stream\r\n\r\n');
     final tail = utf8.encode('\r\n--$boundary--\r\n');
@@ -360,6 +372,44 @@ class MessagingApi {
       client.close(force: true);
     }
   }
+
+  // ---- stories
+
+  Future<StoryFeed> stories() async => StoryFeed.fromJson(await _get('/stories'));
+
+  String _story(String id) => '/stories/${Uri.encodeComponent(id)}';
+
+  /// [clientId] makes a retry safe: the server stores the story once.
+  Future<void> postTextStory({required String clientId, required String text, required String color}) =>
+      _post('/stories', {'clientId': clientId, 'text': text, 'color': color});
+
+  Future<void> postStoryFile(File file,
+          {required String clientId, required bool video, String caption = '', void Function(double progress)? onProgress}) =>
+      _multipart('/stories/media?kind=${video ? 'video' : 'image'}', file,
+          fields: {'clientId': clientId, if (caption.trim().isNotEmpty) 'text': caption.trim()}, onProgress: onProgress);
+
+  Future<void> deleteStory(String id) => _send('DELETE', _story(id));
+
+  Future<void> viewStory(String id) => _send('PUT', '${_story(id)}/view');
+
+  Future<StoryViewers> storyViewers(String id) async => StoryViewers.fromJson(await _get('${_story(id)}/viewers'));
+
+  Future<ChatMessage> replyToStory(String id, {required String clientId, String? text, String? emoji}) async =>
+      _message(await _post('${_story(id)}/reply', {
+        'clientId': clientId,
+        if (text != null) 'text': text,
+        if (emoji != null) 'emoji': emoji,
+      }));
+
+  Future<void> reportStory(String id, {required String reason, String? note}) => _post('${_story(id)}/report', {
+        'reason': reason,
+        if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
+      });
+
+  Future<StoryAudience> storyAudience() async => StoryAudience.fromJson(await _get('/stories/settings'));
+
+  Future<StoryAudience> setStoryAudience(String mode, Set<String> userIds) async => StoryAudience.fromJson(
+      await _send('PUT', '/stories/settings', {'mode': mode, if (mode != 'chats') 'userIds': userIds.toList()}));
 
   /// The app users among [phones] (any format; the server normalises them).
   Future<List<ChatUser>> matchContacts(List<String> phones) async {

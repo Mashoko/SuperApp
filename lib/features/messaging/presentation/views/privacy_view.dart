@@ -5,6 +5,7 @@ import '../../data/messaging_api.dart';
 import '../../data/messaging_models.dart';
 import '../messaging_controller.dart';
 import '../widgets/messaging_widgets.dart';
+import 'story_audience_view.dart';
 
 /// Messages privacy: who sees your online status and last seen, read
 /// receipts, who can add you to groups, and the people you blocked.
@@ -178,7 +179,7 @@ class _PrivacyViewState extends State<PrivacyView> {
                 activeThumbColor: c.brand,
                 title: Text('Read receipts', style: TextStyle(fontSize: 16, color: c.text)),
                 subtitle: Text(
-                  "When off, people won't see when you've read their messages, and you won't see theirs. "
+                  "When off, people won't see when you've read their messages or viewed their stories, and you won't see theirs. "
                   'Groups always show read receipts.',
                   style: TextStyle(fontSize: 14, color: c.textSecondary, height: 1.35),
                 ),
@@ -193,6 +194,10 @@ class _PrivacyViewState extends State<PrivacyView> {
                 );
                 if (v != null && v != p.groupAdd) await _save(() => _ctrl.updatePrivacy(groupAdd: v));
               }),
+              if (_ctrl.stories.loaded)
+                row('Stories', 'Who can see my stories', () {
+                  Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => StoryAudienceView(controller: _ctrl)));
+                }),
               label('BLOCKED'),
               ListTile(
                 minTileHeight: 56,

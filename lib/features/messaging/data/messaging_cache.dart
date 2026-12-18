@@ -136,6 +136,30 @@ class MessagingCache {
     return File('${dir.path}/${id.replaceAll(RegExp(r'[^A-Za-z0-9]'), '')}$ext');
   }
 
+  /// Where the photo or video of story [id] is kept while it is live.
+  Future<File> storyFile(String id, {String mime = ''}) async {
+    final dir = await _sub('stories');
+    return File('${dir.path}/${id.replaceAll(RegExp(r'[^A-Za-z0-9]'), '')}${_extForMime(mime)}');
+  }
+
+  /// Deletes story files not in [keep]. With null (the list could not be
+  /// loaded), deletes those downloaded over a day ago: no story lasts longer.
+  Future<void> pruneStories(Set<String>? keep) async {
+    try {
+      final dir = _dir;
+      if (dir == null) return;
+      final folder = Directory('${dir.path}/stories');
+      if (!await folder.exists()) return;
+      final dayAgo = DateTime.now().subtract(const Duration(days: 1));
+      await for (final f in folder.list()) {
+        if (f is! File) continue;
+        final id = f.uri.pathSegments.last.split('.').first;
+        final gone = keep == null ? (await f.lastModified()).isBefore(dayAgo) : !keep.contains(id);
+        if (gone) await f.delete();
+      }
+    } catch (_) {}
+  }
+
   static String _extForMime(String mime) => switch (mime.split(';').first) {
         'image/jpeg' => '.jpg',
         'image/png' => '.png',

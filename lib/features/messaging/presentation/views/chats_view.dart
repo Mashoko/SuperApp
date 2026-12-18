@@ -10,9 +10,12 @@ import '../../data/messaging_models.dart';
 import '../../push/messaging_push.dart';
 import '../messaging_controller.dart';
 import '../widgets/messaging_widgets.dart';
+import '../widgets/story_widgets.dart';
 import 'conversation_view.dart';
 import 'new_chat_view.dart';
 import 'privacy_view.dart';
+import 'story_compose_view.dart';
+import 'story_viewer.dart';
 
 enum _Filter { all, unread }
 
@@ -248,6 +251,14 @@ class _ChatsViewState extends State<ChatsView> {
           return Column(
             children: [
               ConnectionStrip(status: _ctrl.connection),
+              // Not while searching, and only once there is someone to share with.
+              if (!widget.archived && _query.isEmpty && _ctrl.conversations.isNotEmpty)
+                StoriesRow(
+                  controller: _ctrl,
+                  onAdd: () => addStory(context, _ctrl),
+                  onOpenOwn: () => openOwnStories(context, _ctrl),
+                  onOpen: (people, i) => openStories(context, _ctrl, people, i),
+                ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
                 child: TextField(
@@ -751,7 +762,8 @@ class _CenteredMessage extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.colors;
     return Center(
-      child: Padding(
+      // Scrolls when large text does not fit above the keyboard.
+      child: SingleChildScrollView(
         padding: const EdgeInsets.symmetric(horizontal: 32),
         child: Column(
           mainAxisSize: MainAxisSize.min,

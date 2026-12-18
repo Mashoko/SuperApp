@@ -9,19 +9,30 @@ class ReportTarget {
   const ReportTarget.message(
       {required this.conversationId, required int this.seq, required String this.userId, required String this.name})
       : kind = 'message',
+        storyId = null,
         groupTitle = null;
   const ReportTarget.person({required this.conversationId, required String this.userId, required String this.name})
       : kind = 'person',
+        storyId = null,
         seq = null,
         groupTitle = null;
   const ReportTarget.group({required this.conversationId, required String this.groupTitle})
       : kind = 'group',
+        storyId = null,
         seq = null,
         userId = null,
         name = null;
+  const ReportTarget.story({required String this.storyId, required String this.userId, required String this.name})
+      : kind = 'story',
+        conversationId = '',
+        seq = null,
+        groupTitle = null;
 
   final String kind;
+
+  /// Empty for a story, which belongs to no chat.
   final String conversationId;
+  final String? storyId;
   final int? seq;
   final String? userId;
   final String? name;
@@ -30,12 +41,14 @@ class ReportTarget {
   String get title => switch (kind) {
         'message' => 'Report message',
         'person' => 'Report $name',
+        'story' => "Report $name's story",
         _ => 'Report "$groupTitle"',
       };
 
   /// Exactly what staff will see.
   String get shares => switch (kind) {
         'message' => 'Staff will see this message and nothing else from your chats.',
+        'story' => 'Staff will see this story and nothing else.',
         'person' => "Staff will see $name's last 5 messages in this chat and nothing else from your chats.",
         _ => "Staff will see this group's last 5 messages from other people and nothing else from your chats.",
       };
@@ -95,15 +108,20 @@ class _ReportSheetState extends State<_ReportSheet> {
       _error = null;
     });
     try {
-      await widget.controller.report(
-        conversationId: t.conversationId,
-        kind: t.kind,
-        reason: _reason!,
-        seq: t.seq,
-        userId: t.kind == 'group' ? null : t.userId,
-        note: _note.text,
-        block: _block,
-      );
+      if (t.storyId != null) {
+        await widget.controller
+            .reportStory(t.storyId!, authorId: t.userId!, reason: _reason!, note: _note.text, block: _block);
+      } else {
+        await widget.controller.report(
+          conversationId: t.conversationId,
+          kind: t.kind,
+          reason: _reason!,
+          seq: t.seq,
+          userId: t.kind == 'group' ? null : t.userId,
+          note: _note.text,
+          block: _block,
+        );
+      }
       if (mounted) Navigator.of(context).pop(true);
     } on MessagingApiException catch (e) {
       if (mounted) {

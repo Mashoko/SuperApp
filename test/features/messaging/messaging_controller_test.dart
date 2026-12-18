@@ -9,6 +9,7 @@ import 'package:mvvm_sip_demo/features/messaging/data/messaging_cache.dart';
 import 'package:mvvm_sip_demo/features/messaging/data/messaging_models.dart';
 import 'package:mvvm_sip_demo/features/messaging/data/messaging_socket.dart';
 import 'package:mvvm_sip_demo/features/messaging/presentation/messaging_controller.dart';
+import 'package:mvvm_sip_demo/features/messaging/presentation/widgets/messaging_widgets.dart';
 import 'package:mvvm_sip_demo/features/messaging/presentation/views/conversation_view.dart';
 import 'package:mvvm_sip_demo/features/messaging/presentation/views/new_chat_view.dart';
 import 'package:mvvm_sip_demo/features/messaging/presentation/views/privacy_view.dart';
@@ -1225,6 +1226,20 @@ void main() {
       final c = ChatConversation.fromJson({...conv().toJson(), 'blocked': true});
       expect(ChatConversation.fromJson(c.toJson()).blocked, isTrue);
       expect(ChatConversation.fromJson(conv().toJson()).blocked, isFalse);
+    });
+
+    testWidgets('without a last-seen line the name sits level with the picture', (tester) async {
+      api.convs = [conv(lastSeq: 1, readSeq: 1)];
+      await tester.runAsync(() async {
+        await ctrl.start();
+        await settle();
+      });
+      await tester.pumpWidget(MaterialApp(home: ConversationView(conversationId: convId, controller: ctrl)));
+      await tester.pump(const Duration(milliseconds: 50));
+      final bar = find.byType(AppBar);
+      final name = find.descendant(of: bar, matching: find.text('Tendai'));
+      final picture = find.descendant(of: bar, matching: find.byType(ChatAvatar));
+      expect(tester.getCenter(name).dy, closeTo(tester.getCenter(picture).dy, 1));
     });
 
     testWidgets('a chat with someone blocked offers Unblock instead of the composer', (tester) async {

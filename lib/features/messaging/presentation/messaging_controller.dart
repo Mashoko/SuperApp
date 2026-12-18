@@ -9,6 +9,7 @@ import '../data/messaging_api.dart';
 import '../data/messaging_cache.dart';
 import '../data/messaging_models.dart';
 import '../data/messaging_socket.dart';
+import 'stories_controller.dart';
 
 /// State and actions for Messages.
 ///
@@ -64,6 +65,8 @@ class MessagingController extends ChangeNotifier with WidgetsBindingObserver {
   String? _conversationsError;
 
   String? get myId => _myId;
+
+  late final StoriesController stories = StoriesController(api: _api, cache: _cache, onReplied: _onStored);
 
   /// Told when the chat on screen changes (null: none), so push can skip
   /// notifications for it and clear the ones it already showed.
@@ -157,6 +160,7 @@ class MessagingController extends ChangeNotifier with WidgetsBindingObserver {
     // is not up yet: never wait on a socket that may not connect at all.
     _flushOutbox();
     unawaited(refreshConversations());
+    unawaited(stories.refresh());
   }
 
   /// Disconnects and forgets the in-memory state (sign-out or account switch).
@@ -171,6 +175,7 @@ class MessagingController extends ChangeNotifier with WidgetsBindingObserver {
     await _cache.flush();
     _cache.close();
     _myId = null;
+    stories.clear();
     _conversations = [];
     _messages.clear();
     _hasOlder.clear();
@@ -201,6 +206,7 @@ class MessagingController extends ChangeNotifier with WidgetsBindingObserver {
       final active = activeConversationId;
       if (active != null) onActiveConversationChanged?.call(active);
       unawaited(refreshConversations().then((_) => _markActiveRead()));
+      unawaited(stories.refresh());
     } else if (state == AppLifecycleState.paused || state == AppLifecycleState.detached) {
       _foreground = false;
       unawaited(_cache.flush());
@@ -767,6 +773,12 @@ class MessagingController extends ChangeNotifier with WidgetsBindingObserver {
     if (block && userId != null) await setBlocked(userId, true);
   }
 
+  /// Reports a story to staff. With [block], also blocks [authorId].
+  Future<void> reportStory(String storyId, {required String authorId, required String reason, String? note, bool block = false}) async {
+    await _api.reportStory(storyId, reason: reason, note: note);
+    if (block) await setBlocked(authorId, true);
+  }
+
   // ---- privacy and blocking
 
   ChatPrivacy? _privacy;
@@ -814,6 +826,7 @@ class MessagingController extends ChangeNotifier with WidgetsBindingObserver {
       m.senderId == _myId &&
       m.seq != null &&
       !m.deleted &&
+      !(m.story?.reaction ?? false) &&
       (m.type == 'text' || m.attachment != null) &&
       DateTime.now().difference(m.createdAt) < editWindow;
 
@@ -997,6 +1010,7 @@ class MessagingController extends ChangeNotifier with WidgetsBindingObserver {
     if (_socket.status.value == SocketStatus.online) {
       _flushOutbox();
       unawaited(refreshConversations().then((_) => _markActiveRead()));
+      unawaited(stories.refresh());
       final active = activeConversationId;
       if (active != null) {
         unawaited(_syncAfter(active).then((_) => _syncChanges(active)).catchError((_) {}));
@@ -1022,6 +1036,8 @@ class MessagingController extends ChangeNotifier with WidgetsBindingObserver {
       case 'conversation':
         final fresh = ChatConversation.fromJson(Map<String, dynamic>.from(ev['conversation'] as Map));
         _upsertConversation(_newerOf(conversation(fresh.id), fresh), notify: true);
+      case 'stories':
+        unawaited(stories.refresh());
       case 'removed':
         _markLeft(ev['conversationId'] as String? ?? '');
       case 'error':

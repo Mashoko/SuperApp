@@ -22,6 +22,7 @@ import 'forward_view.dart';
 import 'group_info_view.dart';
 import 'privacy_view.dart';
 import 'media_viewers.dart';
+import 'story_viewer.dart';
 
 /// One chat: messages newest at the bottom, a composer that stays above the
 /// keyboard, and a header with presence, typing and a voice-call button.
@@ -550,6 +551,7 @@ class _ConversationViewState extends State<ConversationView> {
                     const SizedBox(width: 12),
                     Expanded(
                       child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(conv?.title ?? 'Chat',
@@ -673,6 +675,7 @@ class _ConversationViewState extends State<ConversationView> {
           highlighted: seq != null && seq == _highlightSeq,
           onLongPress: () => _showActions(m),
           onTapFailed: m.failed ? () => _showActions(m) : null,
+          onStoryTap: m.story == null ? null : () => _openStory(m.story!),
           onQuoteTap: m.replyToSeq == null ? null : () => _jumpTo(m.replyToSeq!),
           onReactionTap: canAct ? (emoji) => _react(m, m.reactionOf(myId) == emoji ? null : emoji) : null,
           controller: _ctrl,
@@ -986,6 +989,19 @@ class _ConversationViewState extends State<ConversationView> {
     );
   }
 
+  /// Shows the story a message answered, while it is still there.
+  void _openStory(StoryReply reply) {
+    final stories = _ctrl.stories;
+    final person = stories.personOf(reply.id);
+    if (person != null) {
+      openStories(context, _ctrl, [person], 0, storyId: reply.id);
+    } else if (stories.own.any((s) => s.id == reply.id)) {
+      openOwnStories(context, _ctrl, storyId: reply.id);
+    } else {
+      _toast('This story is no longer available.');
+    }
+  }
+
   final _picker = ImagePicker();
 
   Future<void> _pickCameraPhoto() async {
@@ -1083,8 +1099,10 @@ class _Bubble extends StatelessWidget {
     this.highlighted = false,
     this.onTapFailed,
     this.onQuoteTap,
+    this.onStoryTap,
   });
 
+  final VoidCallback? onStoryTap;
   final MessagingController controller;
   final ChatMessage message;
   final bool mine;
@@ -1186,6 +1204,31 @@ class _Bubble extends StatelessWidget {
                         const SizedBox(width: 4),
                         Text('Forwarded', style: TextStyle(fontSize: 12, color: meta, fontStyle: FontStyle.italic)),
                       ],
+                    ),
+                  ),
+                if (message.story != null)
+                  InkWell(
+                    onTap: onStoryTap,
+                    child: Padding(
+                      padding: const EdgeInsets.only(bottom: 6),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.amp_stories_outlined, size: 16, color: meta),
+                          const SizedBox(width: 6),
+                          Flexible(
+                            child: Text(
+                              switch ((mine, message.story!.reaction)) {
+                                (true, true) => 'You reacted to their story',
+                                (true, false) => 'You replied to their story',
+                                (false, true) => 'Reacted to your story',
+                                (false, false) => 'Replied to your story',
+                              },
+                              style: TextStyle(fontSize: 13, color: meta),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 if (replied != null)
