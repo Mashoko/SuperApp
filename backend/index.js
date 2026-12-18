@@ -173,6 +173,7 @@ app.use('/api/auth', publicStaffAuthRouter);
 app.use('/api/payments', require('./routes/payments.routes'));
 // Signed file downloads first: the main messaging router requires a login.
 app.use('/api/messaging/files', require('./messaging/routes').filesRouter);
+app.use('/api/messaging/story-files', require('./messaging/routes').storyFilesRouter);
 app.use('/api/messaging', require('./messaging/routes'));
 // Kept for older scripts: creates an active Catalogue editor. New accounts are
 // made from the Staff page (POST /api/admin/staff), which supports roles and invitations.
@@ -1180,6 +1181,8 @@ if (require.main === module) {
   const { kycKeyAvailable } = require('./kyc/crypto');
   // Pushes stay off without FCM_SERVICE_ACCOUNT_FILE (and under tests).
   require('./messaging/push').init();
+  // Always on: stories promise to be gone after a day.
+  require('./messaging/stories').startStoryPurgeJob();
   if (process.env.MESSAGING_REPORT_JOB_ENABLED !== 'false') {
     require('./messaging/reports').startReportPurgeJob();
   }

@@ -40,6 +40,13 @@ const appUserSchema = new mongoose.Schema(
     },
     // People this user blocked in Messages.
     messagingBlocked: { type: [mongoose.Schema.Types.ObjectId], default: undefined },
+    // Who sees the stories this user posts (see messaging/stories.js). Both
+    // lists are kept, so switching between the two does not lose one.
+    messagingStoryAudience: {
+      mode: { type: String, enum: ['chats', 'except', 'only'] },
+      except: { type: [mongoose.Schema.Types.ObjectId], default: undefined },
+      only: { type: [mongoose.Schema.Types.ObjectId], default: undefined },
+    },
     // Set by staff acting on a report: until then this user can read Messages
     // but not send. Year 9999 means no end date.
     messagingSuspendedUntil: { type: Date },

@@ -42,23 +42,32 @@ const remove = (key) => {
 
 const URL_TTL_SECONDS = 60 * 60;
 
-const signingKey = () => crypto.createHmac('sha256', process.env.JWT_SECRET).update('messaging-files-v1').digest();
+// Chat files and stories are signed with different keys, so a link to one can
+// never open the other.
+const FILES = 'messaging-files-v1';
+const STORIES = 'messaging-stories-v1';
 
-const signature = (id, exp) => crypto.createHmac('sha256', signingKey()).update(`${id}.${exp}`).digest('base64url');
+const signingKey = (scope) => crypto.createHmac('sha256', process.env.JWT_SECRET).update(scope).digest();
+
+const signature = (id, exp, scope) => crypto.createHmac('sha256', signingKey(scope)).update(`${id}.${exp}`).digest('base64url');
 
 // Path (relative to the API host) that serves the file until it expires.
-const signedPath = (id, now = Date.now()) => {
+const signed = (route, scope) => (id, now = Date.now()) => {
   const exp = Math.floor(now / 1000) + URL_TTL_SECONDS;
-  return { url: `/api/messaging/files/${id}?exp=${exp}&sig=${signature(String(id), exp)}`, expiresAt: new Date(exp * 1000) };
+  return { url: `/api/messaging/${route}/${id}?exp=${exp}&sig=${signature(String(id), exp, scope)}`, expiresAt: new Date(exp * 1000) };
 };
+const signedPath = signed('files', FILES);
+const signedStoryPath = signed('story-files', STORIES);
 
-const verify = (id, exp, sig, now = Date.now()) => {
+const verify = (id, exp, sig, now = Date.now(), scope = FILES) => {
   const e = Number(exp);
   if (!Number.isInteger(e) || e < Math.floor(now / 1000)) return false;
   if (typeof sig !== 'string') return false;
-  const expected = Buffer.from(signature(String(id), e));
+  const expected = Buffer.from(signature(String(id), e, scope));
   const given = Buffer.from(sig);
   return expected.length === given.length && crypto.timingSafeEqual(expected, given);
 };
 
-module.exports = { root, tmpDir, store, remove, pathFor, signedPath, verify, URL_TTL_SECONDS };
+const verifyStory = (id, exp, sig, now = Date.now()) => verify(id, exp, sig, now, STORIES);
+
+module.exports = { root, tmpDir, store, remove, pathFor, signedPath, verify, signedStoryPath, verifyStory, URL_TTL_SECONDS };

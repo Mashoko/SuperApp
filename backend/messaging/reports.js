@@ -3,6 +3,7 @@ const AppUser = require('../models/app_user.model');
 const Message = require('./models/message.model');
 const Attachment = require('./models/attachment.model');
 const Report = require('./models/report.model');
+const Story = require('./models/story.model');
 const storage = require('./storage');
 const service = require('./service');
 
@@ -58,7 +59,7 @@ const cleanNote = (note) => {
 // returns the open report.
 const createReport = async (userId, body) => {
   const { kind, conversationId, seq, userId: personId, reason, block } = body;
-  if (!Report.KINDS.includes(kind)) throw new MessagingError(400, 'kind must be message, person or group.', 'BAD_INPUT');
+  if (!['message', 'person', 'group'].includes(kind)) throw new MessagingError(400, 'kind must be message, person or group.', 'BAD_INPUT');
   if (!Report.REASONS.includes(reason)) throw new MessagingError(400, 'reason must be spam, abuse, scam or other.', 'BAD_INPUT');
   const note = cleanNote(body.note);
   const conv = await service.loadForMember(userId, conversationId);
@@ -98,6 +99,33 @@ const createReport = async (userId, body) => {
       evidence: await evidenceOf(messages),
     }));
   if (block === true && reportedUserId) await service.setBlocked(userId, reportedUserId, true);
+  return { report: { id: String(report._id), status: report.status } };
+};
+
+// An app user reports a story they can see (checked by the caller). The
+// evidence is a copy of that story only, and keeps its file after it expires.
+const createStoryReport = async (userId, story, body) => {
+  if (!Report.REASONS.includes(body.reason)) throw new MessagingError(400, 'reason must be spam, abuse, scam or other.', 'BAD_INPUT');
+  const note = cleanNote(body.note);
+  const key = { reporterId: userId, kind: 'story', storyId: story._id, reportedUserId: story.authorId, status: 'open' };
+  const { mime, size, durationMs, storageKey } = story.file || {};
+  const report =
+    (await Report.findOne(key)) ||
+    (await Report.create({
+      ...key,
+      reason: body.reason,
+      note,
+      evidence: [
+        {
+          senderId: story.authorId,
+          type: story.type,
+          text: story.text,
+          createdAt: story.createdAt,
+          attachment: story.file ? { kind: story.type, mime, size, name: null, durationMs, storageKey } : null,
+        },
+      ],
+    }));
+  if (body.block === true) await service.setBlocked(userId, story.authorId, true);
   return { report: { id: String(report._id), status: report.status } };
 };
 
@@ -248,6 +276,7 @@ const purgeClosedReports = async (now = Date.now()) => {
   const keys = new Set(old.flatMap((r) => r.evidence.map((e) => e.attachment?.storageKey).filter(Boolean)));
   for (const key of keys) {
     if (await Attachment.exists({ storageKey: key })) continue;
+    if (await Story.exists({ 'file.storageKey': key })) continue;
     if (await Report.exists({ 'evidence.attachment.storageKey': key })) continue;
     storage.remove(key);
   }
@@ -264,6 +293,7 @@ const startReportPurgeJob = (intervalMs = DAY_MS) => {
 
 module.exports = {
   createReport,
+  createStoryReport,
   listReports,
   getReport,
   evidenceFile,

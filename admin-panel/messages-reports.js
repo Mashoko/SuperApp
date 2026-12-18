@@ -17,7 +17,7 @@
   const canAct = window.Session.can('messaging.reports.act');
 
   const REASONS = { spam: 'Spam', abuse: 'Harassment or abuse', scam: 'Scam or fraud', other: 'Other' };
-  const KINDS = { message: 'Message', person: 'Person', group: 'Group' };
+  const KINDS = { message: 'Message', person: 'Person', group: 'Group', story: 'Story' };
   const TYPES = { image: 'Photo', video: 'Video', voice: 'Voice message', file: 'Document' };
 
   const state = { status: 'open', page: 1 };
@@ -268,7 +268,7 @@
         resolutionText(r) ? el('dt', {}, 'Outcome') : null,
         resolutionText(r) ? el('dd', {}, resolutionText(r)) : null
       ),
-      el('section', { className: 'ops-section' }, el('h3', {}, 'Reported messages'), evidenceList(r, urls)),
+      el('section', { className: 'ops-section' }, el('h3', {}, r.kind === 'story' ? 'Reported story' : 'Reported messages'), evidenceList(r, urls)),
       r.status === 'open' && canAct
         ? el('div', { className: 'ops-field' }, el('label', { for: noteId }, 'Note for the record (optional)'), note)
         : null,
@@ -286,7 +286,7 @@
               className: 'ops-btn',
               on: {
                 click: () => {
-                  if (window.confirm(`Lift the suspension for ${r.reported.name}? They can send messages again at once.`)) {
+                  if (window.confirm(`Lift the suspension for ${r.reported.name}? They can send messages and post stories again at once.`)) {
                     act(d, `/messaging/users/${encodeURIComponent(r.reported.id)}/unsuspend`, {}, errorBox);
                   }
                 },
@@ -322,7 +322,7 @@
           on: {
             click: () => {
               const label = days.options[days.selectedIndex].text.toLowerCase();
-              if (!window.confirm(`Suspend ${r.reported.name} from sending messages (${label})? They can still read their chats.`)) return;
+              if (!window.confirm(`Suspend ${r.reported.name} from sending messages (${label})? They can still read their chats, and their stories are hidden meanwhile.`)) return;
               act(d, `/messaging/reports/${encodeURIComponent(r.id)}/suspend`, { days: Number(days.value), note: note.value }, errorBox);
             },
           },

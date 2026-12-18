@@ -71,6 +71,7 @@ const messageDto = (m, attachment = null, viewerId = null) => {
     replyToSeq: m.replyToSeq ?? null,
     attachment: deleted ? null : attachmentDto(attachment),
     forwarded: !!m.forwarded,
+    story: m.story && !deleted ? { id: String(m.story.id), type: m.story.type, reaction: !!m.story.reaction } : null,
     editedAt: deleted ? null : m.editedAt || null,
     deleted,
     reactions: deleted ? [] : (m.reactions || []).map((r) => ({ userId: String(r.userId), emoji: r.emoji })),
@@ -298,7 +299,7 @@ const MESSAGE_TYPES = ['text', 'image', 'video', 'voice', 'file'];
 // Stores a message (text, or a file with an optional caption) and sends it to
 // every member's open sockets. Idempotent on (sender, clientId).
 // Returns { message, created }.
-// `internal` holds server-set fields (forwarded) that clients cannot send.
+// `internal` holds server-set fields (forwarded, story) that clients cannot send.
 const FOREVER_YEAR = 9999;
 const DATE_FORMAT = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Africa/Harare' });
 
@@ -403,6 +404,7 @@ const sendMessage = async (userId, conversationId, { clientId, text, replyToSeq,
       replyToSeq: reply,
       attachmentId: attachment ? attachment._id : null,
       forwarded: internal.forwarded === true,
+      story: internal.story,
       hiddenFor: hiddenFrom ? [hiddenFrom] : [],
       rev: updated.lastRev,
     });
@@ -416,7 +418,7 @@ const sendMessage = async (userId, conversationId, { clientId, text, replyToSeq,
     throw err;
   }
 
-  const preview = previewOf(type, body, attachment);
+  const preview = internal.story?.reaction ? `Reacted ${body} to a story` : previewOf(type, body, attachment);
   const meFilter = { 'me.userId': new mongoose.Types.ObjectId(String(userId)) };
   if (hiddenFrom) {
     // Only the sender sees it: the chat's shared last message, activity time
@@ -549,7 +551,7 @@ const NOT_CHANGEABLE = () => new MessagingError(400, 'This message cannot be cha
 
 const editMessage = async (userId, conversationId, seq, text) => {
   const { conv, msg } = await loadMessage(userId, conversationId, seq);
-  if (msg.type === 'system') throw NOT_CHANGEABLE();
+  if (msg.type === 'system' || msg.story?.reaction) throw NOT_CHANGEABLE();
   if (String(msg.senderId) !== String(userId)) throw new MessagingError(403, 'You can only edit your own messages.', 'FORBIDDEN');
   await assertNotBlocked(conv, userId);
   if (msg.deletedAt) throw new MessagingError(400, 'This message was deleted.', 'DELETED');
@@ -631,9 +633,11 @@ const PICTO = '\\p{Extended_Pictographic}(?:\\p{Emoji_Modifier}|\\ufe0f)?';
 const EMOJI = new RegExp(`^(?:\\p{Regional_Indicator}{2}|[0-9#*]\\ufe0f?\\u20e3|${PICTO}(?:\\u200d${PICTO})*)$`, 'u');
 
 // Sets userId's reaction on a message (one each); an empty emoji removes it.
+const isEmoji = (v) => typeof v === 'string' && v.length <= 16 && EMOJI.test(v);
+
 const reactToMessage = async (userId, conversationId, seq, emoji) => {
   const clear = emoji === null || emoji === undefined || emoji === '';
-  if (!clear && (typeof emoji !== 'string' || emoji.length > 16 || !EMOJI.test(emoji))) {
+  if (!clear && !isEmoji(emoji)) {
     throw new MessagingError(400, 'A reaction must be a single emoji.', 'BAD_INPUT');
   }
   const { conv, msg } = await loadMessage(userId, conversationId, seq);
@@ -1202,6 +1206,8 @@ const setBlocked = async (userId, targetId, block) => {
   // The blocker's own devices update the chat (composer, menu).
   const conv = await directBetween(userId, targetId);
   if (conv) hub.emitToUser(userId, { type: 'conversation', conversation: await dtoFor(conv, userId) });
+  // Stories appear or disappear on both sides.
+  hub.emitToUsers([userId, targetId], { type: 'stories' });
   return getPrivacy(userId);
 };
 
@@ -1216,6 +1222,8 @@ const typingRecipients = async (userId, recipientIds) => {
 
 module.exports = {
   MessagingError,
+  CLIENT_ID,
+  isEmoji,
   assertCanSend,
   loadMessage,
   loadForMember,

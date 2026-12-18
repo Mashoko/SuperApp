@@ -30,6 +30,15 @@ const messageSchema = new mongoose.Schema(
     text: { type: String, maxlength: MAX_TEXT },
     attachmentId: { type: mongoose.Schema.Types.ObjectId, ref: 'Attachment', default: null },
     replyToSeq: { type: Number, default: null },
+    // A reply or reaction to a story. Holds nothing of the story's content,
+    // which is gone after a day.
+    story: {
+      type: new mongoose.Schema(
+        { id: mongoose.Schema.Types.ObjectId, type: { type: String }, reaction: Boolean },
+        { _id: false }
+      ),
+      default: undefined,
+    },
     forwarded: { type: Boolean, default: false },
     editedAt: { type: Date, default: null },
     // "Delete for everyone": text and file are erased, a tombstone stays so

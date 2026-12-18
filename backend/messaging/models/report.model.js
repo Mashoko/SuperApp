@@ -1,11 +1,11 @@
 const mongoose = require('mongoose');
 
-// A report from an app user about a message, a person or a group. Holds a
+// A report from an app user about a message, a person, a group or a story. Holds a
 // copy of only the messages reported (evidence), so staff never need access
 // to anyone's chats. Closed reports are deleted after RETENTION_DAYS.
 
 const REASONS = ['spam', 'abuse', 'scam', 'other'];
-const KINDS = ['message', 'person', 'group'];
+const KINDS = ['message', 'person', 'group', 'story'];
 const STATUSES = ['open', 'dismissed', 'actioned'];
 const RETENTION_DAYS = 180;
 
@@ -39,8 +39,17 @@ const reportSchema = new mongoose.Schema(
   {
     reporterId: { type: mongoose.Schema.Types.ObjectId, ref: 'AppUser', required: true },
     kind: { type: String, enum: KINDS, required: true },
-    conversationId: { type: mongoose.Schema.Types.ObjectId, ref: 'Conversation', required: true },
-    // The person reported, or who sent the reported message. Null for a group.
+    conversationId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Conversation',
+      default: null,
+      required() {
+        return this.kind !== 'story';
+      },
+    },
+    // Story reports: which one. The story itself is gone after a day.
+    storyId: { type: mongoose.Schema.Types.ObjectId, default: null },
+    // The person reported, or who sent the reported message or story. Null for a group.
     reportedUserId: { type: mongoose.Schema.Types.ObjectId, ref: 'AppUser', default: null },
     // Message reports: which one.
     seq: { type: Number, default: null },
