@@ -12,6 +12,7 @@ import '../../../registration/domain/entities/sip_user.dart';
 import '../../../registration/domain/usecases/register_user.dart';
 
 import '../../../../users_client.dart';
+import 'package:mvvm_sip_demo/features/messaging/push/push_setup.dart';
 
 /// ViewModel handling Username/Password login + SIP auto‑registration + account summary.
 class LoginViewModel extends ChangeNotifier {
@@ -92,7 +93,8 @@ class LoginViewModel extends ChangeNotifier {
     if (getIt.isRegistered<BackendSessionService>()) {
       final session = getIt<BackendSessionService>();
       await session.clear();
-      unawaited(session.refresh());
+      // Register this phone for Messages pushes once the new session exists.
+      unawaited(session.refresh().then((_) => startMessagingPush()));
     }
     if (getIt.isRegistered<KycStatusController>()) {
       final kyc = getIt<KycStatusController>();

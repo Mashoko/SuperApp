@@ -19,24 +19,30 @@ Uri messagingSocketUrl(String base) {
   return u.replace(scheme: u.scheme == 'https' ? 'wss' : 'ws', path: '/ws/messaging');
 }
 
-void registerMessaging(GetIt getIt) {
-  getIt.registerLazySingleton<MessagingController>(() {
-    // Another server has its own JWT secret, so it needs its own session.
-    final session = messagingBase == _mainBase
-        ? getIt<BackendSessionService>()
+/// The session Messages uses: the app's own for the main server, a separate
+/// one for another server (its JWT secret differs).
+BackendSessionService messagingSession(SharedPreferences prefs, {BackendSessionService? main}) =>
+    messagingBase == _mainBase
+        ? (main ?? BackendSessionService(prefs))
         : BackendSessionService(
-            getIt<SharedPreferences>(),
+            prefs,
             sessionUrl: '$messagingBase/api/app-auth/session',
             tokenKey: 'messaging_dev_token',
           );
+
+MessagingApi buildMessagingApi(BackendSessionService session, {AuthedHttpClient? client}) => MessagingApi(
+      client: client ?? AuthedHttpClient(session),
+      baseUrl: messagingBase,
+      token: () async => await session.token() ?? await session.refresh(),
+      refreshToken: session.refresh,
+    );
+
+void registerMessaging(GetIt getIt) {
+  getIt.registerLazySingleton<MessagingController>(() {
+    final session = messagingSession(getIt<SharedPreferences>(), main: getIt<BackendSessionService>());
     final client = messagingBase == _mainBase ? getIt<AuthedHttpClient>() : AuthedHttpClient(session);
     return MessagingController(
-      api: MessagingApi(
-        client: client,
-        baseUrl: messagingBase,
-        token: () async => await session.token() ?? await session.refresh(),
-        refreshToken: session.refresh,
-      ),
+      api: buildMessagingApi(session, client: client),
       socket: MessagingSocket(
         url: messagingSocketUrl(messagingBase),
         token: session.token,

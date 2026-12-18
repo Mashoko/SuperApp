@@ -28,6 +28,7 @@ import 'features/profile/presentation/viewmodels/profile_summary_viewmodel.dart'
 import 'core/managers/call_activity.dart';
 import 'core/managers/emergency_call_failures.dart';
 import 'features/kyc/presentation/kyc_gate.dart';
+import 'features/messaging/push/push_setup.dart';
 import 'features/kyc/presentation/kyc_status_controller.dart';
 import 'shared/theme/theme_provider.dart';
 
@@ -35,6 +36,9 @@ final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
 
 /// Tells the KYC gate about root navigator changes (see [KycGate]).
 final kycGateNavigatorObserver = KycGateNavigatorObserver();
+
+/// Opens the chat whose notification launched the app, once home is shown.
+final messagingLaunchObserver = MessagingLaunchObserver(Routes.home);
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -74,6 +78,9 @@ void main() async {
     emergencyCallFailures: getIt<EmergencyCallFailures>(),
   );
 
+  // Android only; the app works without it if Firebase cannot start.
+  await setupMessagingPush(getIt, navigatorKey, messagingLaunchObserver);
+
   runApp(const MyApp());
 }
 
@@ -105,7 +112,7 @@ class MyApp extends StatelessWidget {
         builder: (context, theme, child) {
           return MaterialApp(
             navigatorKey: navigatorKey,
-            navigatorObservers: [kycGateNavigatorObserver],
+            navigatorObservers: [kycGateNavigatorObserver, messagingLaunchObserver],
             title: 'Super App',
             debugShowCheckedModeBanner: false,
         

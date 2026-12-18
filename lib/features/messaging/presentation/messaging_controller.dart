@@ -54,7 +54,9 @@ class MessagingController extends ChangeNotifier with WidgetsBindingObserver {
   final Map<String, DateTime> _typingUntil = {}; // "conversationId userId" -> expiry
   Timer? _typingTimer;
   Timer? _outboxRetry;
-  String? _activeConversationId;
+  // Chats with an open screen, the visible one last (a chat can be opened from
+  // another's notification or group page).
+  final List<String> _openChats = [];
   bool _foreground = true;
 
   bool _loadingConversations = false;
@@ -62,6 +64,14 @@ class MessagingController extends ChangeNotifier with WidgetsBindingObserver {
   String? _conversationsError;
 
   String? get myId => _myId;
+
+  /// Told when the chat on screen changes (null: none), so push can skip
+  /// notifications for it and clear the ones it already showed.
+  void Function(String? conversationId)? onActiveConversationChanged;
+
+  /// The chat on screen, or null.
+  String? get activeConversationId => _openChats.isEmpty ? null : _openChats.last;
+
   SocketStatus get connection => _socket.status.value;
   bool get loadingConversations => _loadingConversations;
   bool get conversationsLoaded => _conversationsLoaded;
@@ -123,7 +133,7 @@ class MessagingController extends ChangeNotifier with WidgetsBindingObserver {
   /// Opens this account's cache and connects. Safe to call more than once.
   Future<void> start() async {
     final token = await _token();
-    final userId = token == null ? null : _userIdFromToken(token);
+    final userId = token == null ? null : userIdFromToken(token);
     if (userId == null) return;
     if (_started && userId == _myId) {
       _socket.reconnectNow();
@@ -169,7 +179,10 @@ class MessagingController extends ChangeNotifier with WidgetsBindingObserver {
     _loadedFromCache.clear();
     _outbox = [];
     _typingUntil.clear();
-    _activeConversationId = null;
+    if (_openChats.isNotEmpty) {
+      _openChats.clear();
+      onActiveConversationChanged?.call(null);
+    }
     _conversationsLoaded = false;
     _conversationsError = null;
     notifyListeners();
@@ -185,7 +198,9 @@ class MessagingController extends ChangeNotifier with WidgetsBindingObserver {
       _foreground = true;
       _socket.start();
       _socket.reconnectNow();
-      unawaited(refreshConversations());
+      final active = activeConversationId;
+      if (active != null) onActiveConversationChanged?.call(active);
+      unawaited(refreshConversations().then((_) => _markActiveRead()));
     } else if (state == AppLifecycleState.paused || state == AppLifecycleState.detached) {
       _foreground = false;
       unawaited(_cache.flush());
@@ -193,7 +208,8 @@ class MessagingController extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
-  static String? _userIdFromToken(String token) {
+  /// The user id (JWT sub) in an app token, without checking the signature.
+  static String? userIdFromToken(String token) {
     try {
       final parts = token.split('.');
       if (parts.length != 3) return null;
@@ -243,7 +259,8 @@ class MessagingController extends ChangeNotifier with WidgetsBindingObserver {
 
   /// Call when a chat screen opens. Shows cached messages first, then syncs.
   Future<void> openConversation(String conversationId) async {
-    _activeConversationId = conversationId;
+    _openChats.add(conversationId);
+    onActiveConversationChanged?.call(conversationId);
     if (!_loadedFromCache.contains(conversationId)) {
       _loadedFromCache.add(conversationId);
       final cached = await _cache.messages(conversationId);
@@ -274,7 +291,21 @@ class MessagingController extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   void closeConversation(String conversationId) {
-    if (_activeConversationId == conversationId) _activeConversationId = null;
+    final i = _openChats.lastIndexOf(conversationId);
+    if (i < 0) return;
+    final before = activeConversationId;
+    _openChats.removeAt(i);
+    if (activeConversationId == before) return;
+    onActiveConversationChanged?.call(activeConversationId);
+    // Later, because screens close while the widget tree is locked, and
+    // several may close at once.
+    scheduleMicrotask(_markActiveRead);
+  }
+
+  /// The chat on screen is being read, unless the app is in the background.
+  void _markActiveRead() {
+    final active = activeConversationId;
+    if (active != null && _foreground) markRead(active);
   }
 
   Future<void> loadOlder(String conversationId) async {
@@ -965,8 +996,8 @@ class MessagingController extends ChangeNotifier with WidgetsBindingObserver {
     }
     if (_socket.status.value == SocketStatus.online) {
       _flushOutbox();
-      unawaited(refreshConversations());
-      final active = _activeConversationId;
+      unawaited(refreshConversations().then((_) => _markActiveRead()));
+      final active = activeConversationId;
       if (active != null) {
         unawaited(_syncAfter(active).then((_) => _syncChanges(active)).catchError((_) {}));
       }
@@ -1051,7 +1082,7 @@ class MessagingController extends ChangeNotifier with WidgetsBindingObserver {
     final mine = m.senderId == _myId;
     final seq = m.seq ?? c.lastSeq;
     final newer = seq > c.lastSeq;
-    final active = _activeConversationId == convId && _foreground;
+    final active = activeConversationId == convId && _foreground;
     var updated = c;
     if (newer) {
       updated = c.copyWith(

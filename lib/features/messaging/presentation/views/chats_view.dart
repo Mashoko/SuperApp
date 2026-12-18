@@ -7,6 +7,7 @@ import '../../../../core/app_colors.dart';
 import '../../../../core/di/inject.dart';
 import '../../data/messaging_api.dart';
 import '../../data/messaging_models.dart';
+import '../../push/messaging_push.dart';
 import '../messaging_controller.dart';
 import '../widgets/messaging_widgets.dart';
 import 'conversation_view.dart';
@@ -45,7 +46,11 @@ class _ChatsViewState extends State<ChatsView> {
   @override
   void initState() {
     super.initState();
-    if (!widget.archived) _ctrl.start();
+    if (!widget.archived) {
+      _ctrl.start();
+      // First visit: ask to show message notifications (Android 13+).
+      if (getIt.isRegistered<MessagingPush>()) unawaited(getIt<MessagingPush>().askPermissionOnce());
+    }
   }
 
   @override

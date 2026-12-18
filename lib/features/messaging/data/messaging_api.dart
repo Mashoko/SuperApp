@@ -81,6 +81,7 @@ class MessagingApi {
     if (res.statusCode >= 200 && res.statusCode < 300 && body is Map) {
       return Map<String, dynamic>.from(body);
     }
+    if (res.statusCode == 204) return {};
     final map = body is Map ? body : const {};
     throw MessagingApiException(
       res.statusCode,
@@ -189,7 +190,16 @@ class MessagingApi {
 
   Future<ChatPrivacy> privacy() async => ChatPrivacy.fromJson(await _get('/privacy'));
 
-  /// Changes only the settings given.
+  /// Lets the server wake this phone with a push. [platform]: android or ios.
+  Future<void> registerDevice(String token, String platform) async {
+    await _send('PUT', '/devices', {'token': token, 'platform': platform});
+  }
+
+  /// Stops pushes to this phone (sign-out).
+  Future<void> unregisterDevice(String token) async {
+    await _send('DELETE', '/devices', {'token': token});
+  }
+
   /// Sends a report to staff. kind: message (with seq), person (with userId)
   /// or group. reason: spam, abuse, scam or other.
   Future<void> report({
@@ -210,6 +220,7 @@ class MessagingApi {
     });
   }
 
+  /// Changes only the settings given.
   Future<ChatPrivacy> updatePrivacy({String? lastSeen, bool? readReceipts, String? groupAdd}) async =>
       ChatPrivacy.fromJson(await _send('PATCH', '/privacy', {
         if (lastSeen != null) 'lastSeen': lastSeen,

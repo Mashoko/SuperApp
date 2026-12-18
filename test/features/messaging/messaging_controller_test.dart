@@ -13,6 +13,7 @@ import 'package:mvvm_sip_demo/features/messaging/presentation/views/conversation
 import 'package:mvvm_sip_demo/features/messaging/presentation/views/new_chat_view.dart';
 import 'package:mvvm_sip_demo/features/messaging/presentation/views/privacy_view.dart';
 import 'package:mvvm_sip_demo/features/messaging/presentation/widgets/report_sheet.dart';
+import 'package:mvvm_sip_demo/features/messaging/push/push_setup.dart';
 
 const me = 'aaaaaaaaaaaaaaaaaaaaaaaa';
 const peer = 'bbbbbbbbbbbbbbbbbbbbbbbb';
@@ -343,6 +344,102 @@ void main() {
     expect(list, hasLength(1), reason: 'the ack replaces the pending copy, no duplicate');
     expect(list.single.seq, 1);
     expect(ctrl.conversation(convId)!.unread, 0, reason: 'own messages are never unread');
+  });
+
+  group('the chat on screen', () {
+    const otherId = 'eeeeeeeeeeeeeeeeeeeeeeee';
+    ChatConversation other() => ChatConversation.fromJson({...conv().toJson(), 'id': otherId});
+
+    test('coming back to the app with a chat open clears its notification and marks it read', () async {
+      final shown = <String?>[];
+      ctrl.onActiveConversationChanged = shown.add;
+      await ctrl.start();
+      await ctrl.openConversation(convId);
+      ctrl.didChangeAppLifecycleState(AppLifecycleState.paused);
+      shown.clear();
+
+      // A message arrives while the app is away; the push shows a notification.
+      api.server[convId] = [msg(1, peer, 'While you were out')];
+      api.convs = [conv(lastSeq: 1, unread: 1)];
+      ctrl.didChangeAppLifecycleState(AppLifecycleState.resumed);
+      await settle();
+
+      expect(shown, [convId]);
+      expect(ctrl.conversation(convId)!.unread, 0);
+      expect(api.receipts, contains(('read', 1)));
+    });
+
+    test('a refresh while the app is away does not mark the open chat read', () async {
+      await ctrl.start();
+      await ctrl.openConversation(convId);
+      ctrl.didChangeAppLifecycleState(AppLifecycleState.paused);
+      api.convs = [conv(lastSeq: 1, unread: 1)];
+      socket.goOnline();
+      await settle();
+      expect(ctrl.conversation(convId)!.unread, 1);
+    });
+
+    test('closing a chat opened on top of another makes the one underneath active again', () async {
+      api.convs = [conv(), other()];
+      final shown = <String?>[];
+      ctrl.onActiveConversationChanged = shown.add;
+      await ctrl.start();
+      await settle();
+      await ctrl.openConversation(convId);
+      await ctrl.openConversation(otherId);
+      await socket.emit({'type': 'message', 'message': msg(1, peer, 'Under the other chat').toJson()});
+      expect(ctrl.conversation(convId)!.unread, 1);
+
+      ctrl.closeConversation(otherId);
+      await settle();
+      expect(shown, [convId, otherId, convId]);
+      expect(ctrl.conversation(convId)!.unread, 0, reason: 'it is on screen again');
+      await socket.emit({'type': 'message', 'message': msg(2, peer, 'Now visible').toJson()});
+      expect(ctrl.conversation(convId)!.unread, 0);
+    });
+
+    test('closing both chats at once does not mark the one underneath read', () async {
+      api.convs = [conv(), other()];
+      await ctrl.start();
+      await settle();
+      await ctrl.openConversation(convId);
+      await ctrl.openConversation(otherId);
+      await socket.emit({'type': 'message', 'message': msg(1, peer, 'Not seen').toJson()});
+      ctrl.closeConversation(otherId);
+      ctrl.closeConversation(convId);
+      await settle();
+      expect(ctrl.activeConversationId, isNull);
+      expect(ctrl.conversation(convId)!.unread, 1);
+    });
+
+    testWidgets('tapping the notification of the chat on screen does not open it twice', (tester) async {
+      await tester.runAsync(() async {
+        await ctrl.start();
+        await settle();
+      });
+      final nav = GlobalKey<NavigatorState>();
+      await tester.pumpWidget(MaterialApp(navigatorKey: nav, home: const Scaffold(body: Text('Home'))));
+      Future<void> tapNotification() async {
+        await tester.runAsync(() async {
+          unawaited(openChatFromNotification(ctrl, nav, convId));
+          await settle();
+        });
+        for (var i = 0; i < 12; i++) {
+          await tester.pump(const Duration(milliseconds: 50));
+        }
+        await tester.runAsync(settle);
+      }
+
+      await tapNotification();
+      expect(find.byType(ConversationView), findsOneWidget);
+      await tapNotification();
+      expect(find.byType(ConversationView, skipOffstage: false), findsOneWidget);
+      nav.currentState!.pop();
+      for (var i = 0; i < 12; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(find.text('Home'), findsOneWidget);
+    });
   });
 
   test('with the socket down, sending falls back to REST', () async {

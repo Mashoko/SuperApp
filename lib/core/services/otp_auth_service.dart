@@ -11,6 +11,7 @@ import '../utils/crypto_utils.dart';
 
 import '../../users_client.dart';
 import '../../generated/users.pb.dart' as users;
+import 'package:mvvm_sip_demo/features/messaging/push/push_setup.dart';
 
 /// Handles GSM + WhatsApp OTP auth using the gRPC UsersClient.
 ///
@@ -132,7 +133,8 @@ class OtpAuthService {
       if (getIt.isRegistered<BackendSessionService>()) {
         final session = getIt<BackendSessionService>();
         await session.clear();
-        unawaited(session.refresh());
+        // Register this phone for Messages pushes once the new session exists.
+        unawaited(session.refresh().then((_) => startMessagingPush()));
       }
       if (getIt.isRegistered<KycStatusController>()) {
         final kyc = getIt<KycStatusController>();
@@ -179,6 +181,8 @@ class OtpAuthService {
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(AppConstants.keyAuthUser);
     await prefs.remove(AppConstants.keyPassword);
+    // While the session still exists: stop Messages pushes to this phone.
+    await stopMessagingPush();
     if (getIt.isRegistered<BackendSessionService>()) {
       await getIt<BackendSessionService>().clear();
     }
